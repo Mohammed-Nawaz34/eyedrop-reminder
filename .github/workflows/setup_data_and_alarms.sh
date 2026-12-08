@@ -6,7 +6,7 @@ echo "=== Setting up Data, Database, and Alarms (Step 1) ==="
 PACKAGE_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$PACKAGE_DIR"
 
-# 1. DateUtils.java
+# 1. DateUtils.java (With Interval Generation & Manual Time Helpers)
 cat << 'EOF' > "$PACKAGE_DIR/DateUtils.java"
 package com.example.eyedropreminder;
 
@@ -55,6 +55,7 @@ public class DateUtils {
         }
     }
 
+    // Default pre-specified timings for standard frequencies
     public static String getDefaultDoseTimesForFrequency(int freq) {
         switch (freq) {
             case 1: return "08:00";
@@ -64,6 +65,27 @@ public class DateUtils {
             case 5: return "07:00,10:30,14:00,17:30,21:00";
             case 6: return "07:00,10:00,13:00,16:00,19:00,22:00";
             default: return "08:00,14:00,20:00";
+        }
+    }
+
+    // Generate times based on start time + fixed hourly interval (e.g. 2h, 3h, 4h)
+    public static String generateIntervalDoseTimes(String startTime24, int count, int intervalHours) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            Date d = TIME_24_FORMAT.parse(startTime24);
+            Calendar c = Calendar.getInstance();
+            c.setTime(d);
+
+            for (int i = 0; i < count; i++) {
+                if (i > 0) {
+                    sb.append(",");
+                    c.add(Calendar.HOUR_OF_DAY, intervalHours);
+                }
+                sb.append(TIME_24_FORMAT.format(c.getTime()));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return getDefaultDoseTimesForFrequency(count);
         }
     }
 
@@ -183,7 +205,7 @@ public class DailyReminderItem {
 }
 EOF
 
-# 5. DatabaseHelper.java
+# 5. DatabaseHelper.java (Full CRUD, 5-min Anti-washout Stagger & Missed calculations)
 cat << 'EOF' > "$PACKAGE_DIR/DatabaseHelper.java"
 package com.example.eyedropreminder;
 
@@ -378,7 +400,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
         }
 
-        // Apply 5-minute stagger if multiple drops share identical time
+        // Apply 5-minute anti-washout stagger if multiple drops on same eye share identical time
         Map<String, Integer> timeCounts = new HashMap<>();
         for (DailyReminderItem it : items) {
             int count = timeCounts.getOrDefault(it.scheduledTime, 0);
@@ -388,7 +410,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             timeCounts.put(it.scheduledTime, count + 1);
         }
 
-        // Resolve status (TAKEN, SKIPPED, MISSED, UPCOMING)
+        // Check daily logs and flag past unattended doses as MISSED
         SQLiteDatabase db = this.getReadableDatabase();
         for (DailyReminderItem it : items) {
             Cursor cl = db.rawQuery("SELECT status, action_time FROM daily_logs WHERE med_id = ? AND log_date = ? AND scheduled_time = ?",
@@ -425,7 +447,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 }
 EOF
 
-# 6. AlarmSoundService.java
+# 6. AlarmSoundService.java (Supports swipe dismissal + silence action)
 cat << 'EOF' > "$PACKAGE_DIR/AlarmSoundService.java"
 package com.example.eyedropreminder;
 
@@ -753,4 +775,4 @@ public class BootReceiver extends BroadcastReceiver {
 }
 EOF
 
-echo "All backend, database, and alarm components successfully created."
+echo "All backend and alarm components created successfully."
