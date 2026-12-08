@@ -1,8 +1,8 @@
-name: Build Android APK
+name: Build EyeDrop Reminder APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "master" ]
   workflow_dispatch:
 
 jobs:
@@ -19,25 +19,152 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Gradle 8.5
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: '8.5'
-
-      - name: Clean and Assemble Production Project
+      - name: Generate Complete Android Project Structure
         run: |
-          echo "=== 1. Setting up Clean Folder Tree ==="
+          # Clean old source/res files to prevent duplicate or stale classes
+          rm -rf app/src/main/java/com/example/eyedropreminder/*
+          rm -rf app/src/main/res/layout/*
+          rm -rf app/src/main/res/drawable/*
+          rm -rf app/src/main/res/values/*
+          rm -rf app/src/main/res/values-night/*
+
           mkdir -p app/src/main/java/com/example/eyedropreminder
           mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/values
           mkdir -p app/src/main/res/values-night
-          mkdir -p app/src/main/res/drawable
 
-          # Copy any existing Java source files
-          find . -name "*.java" -not -path "./app/src/main/java/*" -exec cp {} app/src/main/java/com/example/eyedropreminder/ \;
+          # 1. Root settings.gradle
+          cat << 'EOF' > settings.gradle
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "EyeDropReminder"
+          include ':app'
+          EOF
 
-          echo "=== 2. Generating Medical App Icon ==="
+          # 2. Root build.gradle
+          cat << 'EOF' > build.gradle
+          plugins {
+              id 'com.android.application' version '8.2.0' apply false
+          }
+          EOF
+
+          # 3. gradle.properties
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          EOF
+
+          # 4. app/build.gradle
+          cat << 'EOF' > app/build.gradle
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.example.eyedropreminder'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.example.eyedropreminder"
+                  minSdk 24
+                  targetSdk 33
+                  versionCode 2
+                  versionName "2.0"
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'com.google.android.material:material:1.11.0'
+          }
+          EOF
+
+          # 5. AndroidManifest.xml
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+              <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@drawable/ic_app_icon"
+                  android:roundIcon="@drawable/ic_app_icon"
+                  android:label="Eye Drop Care"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.EyeDropReminder">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <service
+                      android:name=".AlarmSoundService"
+                      android:enabled="true"
+                      android:exported="false" />
+
+                  <receiver
+                      android:name=".AlarmReceiver"
+                      android:enabled="true"
+                      android:exported="false" />
+
+                  <receiver
+                      android:name=".NotificationActionReceiver"
+                      android:enabled="true"
+                      android:exported="false" />
+
+                  <receiver
+                      android:name=".BootReceiver"
+                      android:enabled="true"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                      </intent-filter>
+                  </receiver>
+
+              </application>
+          </manifest>
+          EOF
+
+          # 6. Custom App Icon (ic_app_icon.xml)
           cat << 'EOF' > app/src/main/res/drawable/ic_app_icon.xml
+          <?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp"
               android:height="108dp"
@@ -45,373 +172,1076 @@ jobs:
               android:viewportHeight="108">
               <path
                   android:fillColor="#0288D1"
-                  android:pathData="M54,4 C26.39,4 4,26.39 4,54 C4,81.61 26.39,104 54,104 C81.61,104 104,81.61 104,54 C104,26.39 81.61,4 54,4 Z" />
+                  android:pathData="M54,4A50,50 0 1,1 54,104A50,50 0 1,1 54,4Z" />
               <path
                   android:fillColor="#FFFFFF"
-                  android:pathData="M54,32 C38,32 24,42 18,54 C24,66 38,76 54,76 C70,76 84,66 90,54 C84,42 70,32 54,32 Z M54,70 C45.16,70 38,62.84 38,54 C38,45.16 45.16,38 54,38 C62.84,38 70,45.16 70,54 C70,62.84 62.84,70 54,70 Z" />
+                  android:pathData="M54,34C34,34 18,54 18,54C18,54 34,74 54,74C74,74 90,54 90,54C90,54 74,34 54,34ZM54,66A12,12 0 1,1 54,42A12,12 0 1,1 54,66Z" />
               <path
-                  android:fillColor="#00E676"
-                  android:pathData="M54,44 C48.48,44 44,48.48 44,54 C44,59.52 48.48,64 54,64 C59.52,64 64,59.52 64,54 C64,48.48 59.52,44 54,44 Z" />
+                  android:fillColor="#00897B"
+                  android:pathData="M54,46A8,8 0 1,1 54,62A8,8 0 1,1 54,46Z" />
               <path
-                  android:fillColor="#80D8FF"
-                  android:pathData="M54,16 C54,16 44,28 44,34 C44,39.52 48.48,44 54,44 C59.52,44 64,39.52 64,34 C64,28 54,16 54,16 Z" />
+                  android:fillColor="#4FC3F7"
+                  android:pathData="M54,14C54,14 44,26 44,32A10,10 0 1,0 64,32C64,26 54,14 54,14Z" />
           </vector>
           EOF
 
-          cat << 'EOF' > app/src/main/res/drawable/rounded_tag.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <shape xmlns:android="http://schemas.android.com/apk/res/android">
-              <corners android:radius="8dp" />
-              <solid android:color="#0288D1" />
-          </shape>
-          EOF
-
-          echo "=== 3. Complete Colors (Light Mode) ==="
+          # 7. Light Mode Colors
           cat << 'EOF' > app/src/main/res/values/colors.xml
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
               <color name="primary">#0288D1</color>
               <color name="primary_dark">#01579B</color>
-              <color name="accent">#00E676</color>
-              <color name="left_eye_blue">#1976D2</color>
-              <color name="right_eye_green">#2E7D32</color>
-              <color name="white">#FFFFFF</color>
-              <color name="success">#2E7D32</color>
-              <color name="background_gray">#F4F6F9</color>
+              <color name="accent">#00897B</color>
+              <color name="left_eye_color">#0288D1</color>
+              <color name="right_eye_color">#2E7D32</color>
+              <color name="background_gray">#F2F5F8</color>
               <color name="card_bg">#FFFFFF</color>
-              <color name="text_dark">#212121</color>
-              <color name="text_light">#757575</color>
-              <color name="input_box_bg">#FFFFFF</color>
+              <color name="surface_subtle">#E8EEF5</color>
+              <color name="text_dark">#1C252C</color>
+              <color name="text_light">#607080</color>
+              <color name="divider">#DCE3EA</color>
+              <color name="alarm_banner_bg">#D32F2F</color>
+              <color name="timer_banner_bg">#00796B</color>
           </resources>
           EOF
 
-          echo "=== 4. Complete Colors (Dark Mode) ==="
+          # 8. Dark Mode Colors
           cat << 'EOF' > app/src/main/res/values-night/colors.xml
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
               <color name="primary">#29B6F6</color>
               <color name="primary_dark">#0288D1</color>
-              <color name="accent">#00E676</color>
-              <color name="left_eye_blue">#42A5F5</color>
-              <color name="right_eye_green">#66BB6A</color>
-              <color name="white">#FFFFFF</color>
-              <color name="success">#66BB6A</color>
+              <color name="accent">#26A69A</color>
+              <color name="left_eye_color">#0288D1</color>
+              <color name="right_eye_color">#2E7D32</color>
               <color name="background_gray">#121212</color>
               <color name="card_bg">#1E1E1E</color>
-              <color name="text_dark">#EEEEEE</color>
-              <color name="text_light">#B0B0B0</color>
-              <color name="input_box_bg">#2C2C2C</color>
+              <color name="surface_subtle">#2A2E33</color>
+              <color name="text_dark">#F0F4F8</color>
+              <color name="text_light">#A0AAB4</color>
+              <color name="divider">#333840</color>
+              <color name="alarm_banner_bg">#B71C1C</color>
+              <color name="timer_banner_bg">#00695C</color>
           </resources>
           EOF
 
-          cat << 'EOF' > app/src/main/res/values/strings.xml
-          <resources>
-              <string name="app_name">Eye Drop Schedule</string>
-          </resources>
-          EOF
-
+          # 9. Themes
           cat << 'EOF' > app/src/main/res/values/themes.xml
+          <?xml version="1.0" encoding="utf-8"?>
           <resources>
               <style name="Theme.EyeDropReminder" parent="Theme.MaterialComponents.DayNight.NoActionBar">
                   <item name="colorPrimary">@color/primary</item>
-                  <item name="colorPrimaryDark">@color/primary_dark</item>
-                  <item name="colorAccent">@color/accent</item>
+                  <item name="colorPrimaryVariant">@color/primary_dark</item>
+                  <item name="colorSecondary">@color/accent</item>
                   <item name="android:statusBarColor">@color/primary_dark</item>
+                  <item name="android:windowBackground">@color/background_gray</item>
               </style>
           </resources>
           EOF
 
-          echo "=== 5. Layouts (Dark & Light Mode High-Contrast) ==="
+          # 10. Main Activity Layout (activity_main.xml)
           cat << 'EOF' > app/src/main/res/layout/activity_main.xml
           <?xml version="1.0" encoding="utf-8"?>
-          <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              xmlns:app="http://schemas.android.com/apk/res-auto"
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:layout_width="match_parent"
               android:layout_height="match_parent"
+              android:orientation="vertical"
               android:background="@color/background_gray">
 
-              <androidx.appcompat.widget.Toolbar
-                  android:id="@+id/toolbar"
-                  android:layout_width="match_parent"
-                  android:layout_height="?attr/actionBarSize"
-                  android:background="@color/primary"
-                  app:title="Eye Drop Schedule"
-                  app:titleTextColor="@color/white" />
-
+              <!-- Top App Header -->
               <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:layout_below="@id/toolbar"
-                  android:orientation="vertical"
-                  android:padding="16dp">
-
-                  <Button
-                      android:id="@+id/btnQuickTest"
-                      style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:layout_marginBottom="12dp"
-                      android:text="⚡ Test Loud Alarm in 10 Seconds"
-                      android:textColor="@color/primary"
-                      android:textSize="14sp" />
-
-                  <TextView
-                      android:id="@+id/tvEmptyState"
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="48dp"
-                      android:gravity="center"
-                      android:lineSpacingExtra="4dp"
-                      android:text="No eye drops scheduled yet.\n\nTap the '+' button below to add your drops."
-                      android:textColor="@color/text_light"
-                      android:textSize="16sp"
-                      android:visibility="gone" />
-
-                  <androidx.recyclerview.widget.RecyclerView
-                      android:id="@+id/recyclerView"
-                      android:layout_width="match_parent"
-                      android:layout_height="match_parent" />
-              </LinearLayout>
-
-              <com.google.android.material.floatingactionbutton.FloatingActionButton
-                  android:id="@+id/fabAdd"
-                  android:layout_width="wrap_content"
-                  android:layout_height="wrap_content"
-                  android:layout_alignParentEnd="true"
-                  android:layout_alignParentBottom="true"
-                  android:layout_margin="24dp"
-                  android:backgroundTint="@color/primary"
-                  android:contentDescription="Add Drop"
-                  android:src="@android:drawable/ic_input_add"
-                  app:tint="@color/white" />
-
-          </RelativeLayout>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/layout/item_reminder.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
-              xmlns:app="http://schemas.android.com/apk/res-auto"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:layout_marginBottom="12dp"
-              app:cardBackgroundColor="@color/card_bg"
-              app:cardCornerRadius="12dp"
-              app:cardElevation="2dp">
-
-              <LinearLayout
+                  android:id="@+id/headerBar"
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
+                  android:background="@color/left_eye_color"
                   android:orientation="vertical"
-                  android:padding="16dp">
-
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:gravity="center_vertical"
-                      android:orientation="horizontal">
-
-                      <TextView
-                          android:id="@+id/tvEyeTag"
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:background="@drawable/rounded_tag"
-                          android:paddingStart="10dp"
-                          android:paddingTop="4dp"
-                          android:paddingEnd="10dp"
-                          android:paddingBottom="4dp"
-                          android:text="LEFT EYE"
-                          android:textColor="@color/white"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
-
-                      <TextView
-                          android:id="@+id/tvCapColor"
-                          android:layout_width="0dp"
-                          android:layout_height="wrap_content"
-                          android:layout_marginStart="8dp"
-                          android:layout_weight="1"
-                          android:text="Cap: Pink"
-                          android:textColor="@color/text_light"
-                          android:textSize="14sp" />
-
-                      <ImageView
-                          android:id="@+id/btnDelete"
-                          android:layout_width="28dp"
-                          android:layout_height="28dp"
-                          android:background="?attr/selectableItemBackgroundBorderless"
-                          android:contentDescription="Delete"
-                          android:padding="4dp"
-                          android:src="@android:drawable/ic_menu_delete"
-                          app:tint="@color/text_light" />
-                  </LinearLayout>
+                  android:padding="14dp"
+                  android:elevation="4dp">
 
                   <TextView
-                      android:id="@+id/tvMedicineName"
-                      android:layout_width="match_parent"
+                      android:id="@+id/tvAppTitle"
+                      android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
-                      android:layout_marginTop="8dp"
-                      android:text="Moxifloxacin"
-                      android:textColor="@color/text_dark"
+                      android:text="Eye Drop Care — Left Eye"
+                      android:textColor="#FFFFFF"
                       android:textSize="20sp"
                       android:textStyle="bold" />
 
-                  <LinearLayout
-                      android:layout_width="match_parent"
+                  <TextView
+                      android:id="@+id/tvAppSubtitle"
+                      android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
-                      android:layout_marginTop="10dp"
-                      android:gravity="center_vertical"
-                      android:orientation="horizontal">
-
-                      <TextView
-                          android:id="@+id/tvTime"
-                          android:layout_width="0dp"
-                          android:layout_height="wrap_content"
-                          android:layout_weight="1"
-                          android:text="08:00 AM"
-                          android:textColor="@color/primary"
-                          android:textSize="18sp"
-                          android:textStyle="bold" />
-
-                      <Button
-                          android:id="@+id/btnMarkTaken"
-                          style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="Mark as Taken"
-                          android:textSize="12sp" />
-                  </LinearLayout>
+                      android:text="Independent drops, times, intervals &amp; guided spacing"
+                      android:textColor="#E1F5FE"
+                      android:textSize="12sp"
+                      android:layout_marginTop="2dp" />
               </LinearLayout>
-          </androidx.cardview.widget.CardView>
-          EOF
 
-          cat << 'EOF' > app/src/main/res/layout/activity_add_reminder.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-              xmlns:app="http://schemas.android.com/apk/res-auto"
-              android:layout_width="match_parent"
-              android:layout_height="match_parent"
-              android:background="@color/background_gray"
-              android:fillViewport="true">
-
+              <!-- Dual Eye Selector Tabs -->
               <LinearLayout
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
+                  android:orientation="horizontal"
+                  android:padding="8dp"
+                  android:background="@color/card_bg"
+                  android:elevation="2dp">
+
+                  <Button
+                      android:id="@+id/btnTabLeftEye"
+                      android:layout_width="0dp"
+                      android:layout_height="48dp"
+                      android:layout_weight="1"
+                      android:layout_marginEnd="4dp"
+                      android:text="LEFT EYE"
+                      android:textStyle="bold"
+                      android:textColor="#FFFFFF"
+                      android:backgroundTint="@color/left_eye_color" />
+
+                  <Button
+                      android:id="@+id/btnTabRightEye"
+                      android:layout_width="0dp"
+                      android:layout_height="48dp"
+                      android:layout_weight="1"
+                      android:layout_marginStart="4dp"
+                      android:text="RIGHT EYE"
+                      android:textStyle="bold"
+                      android:textColor="#FFFFFF"
+                      android:backgroundTint="#78909C" />
+              </LinearLayout>
+
+              <!-- Active Alarm / Countdown Banner (Visible when ringing or counting down) -->
+              <LinearLayout
+                  android:id="@+id/bannerActiveStatus"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
                   android:orientation="vertical"
-                  android:padding="20dp">
+                  android:background="@color/alarm_banner_bg"
+                  android:padding="12dp"
+                  android:visibility="gone">
 
                   <TextView
+                      android:id="@+id/tvBannerTitle"
                       android:layout_width="match_parent"
                       android:layout_height="wrap_content"
-                      android:text="Schedule Eye Drop"
-                      android:textColor="@color/text_dark"
-                      android:textSize="24sp"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="4dp"
-                      android:text="Enter prescription details below"
-                      android:textColor="@color/text_light"
-                      android:textSize="14sp" />
-
-                  <com.google.android.material.textfield.TextInputLayout
-                      style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="20dp"
-                      android:hint="Medicine Name (e.g. Pred Forte)"
-                      app:boxBackgroundColor="@color/card_bg"
-                      app:hintTextColor="@color/primary">
-
-                      <com.google.android.material.textfield.TextInputEditText
-                          android:id="@+id/etMedicineName"
-                          android:layout_width="match_parent"
-                          android:layout_height="wrap_content"
-                          android:textColor="@color/text_dark"
-                          android:inputType="textCapWords" />
-                  </com.google.android.material.textfield.TextInputLayout>
-
-                  <TextView
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="16dp"
-                      android:text="Target Eye"
-                      android:textColor="@color/text_dark"
-                      android:textSize="15sp"
-                      android:textStyle="bold" />
-
-                  <RadioGroup
-                      android:id="@+id/rgEye"
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="6dp"
-                      android:orientation="horizontal">
-
-                      <RadioButton
-                          android:id="@+id/rbLeftEye"
-                          android:layout_width="0dp"
-                          android:layout_height="wrap_content"
-                          android:layout_weight="1"
-                          android:checked="true"
-                          android:text="Left Eye"
-                          android:textColor="@color/left_eye_blue"
-                          android:textSize="16sp" />
-
-                      <RadioButton
-                          android:id="@+id/rbRightEye"
-                          android:layout_width="0dp"
-                          android:layout_height="wrap_content"
-                          android:layout_weight="1"
-                          android:text="Right Eye"
-                          android:textColor="@color/right_eye_green"
-                          android:textSize="16sp" />
-                  </RadioGroup>
-
-                  <com.google.android.material.textfield.TextInputLayout
-                      style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="16dp"
-                      android:hint="Bottle Cap Color (e.g. Pink, Tan, White, Gray)"
-                      app:boxBackgroundColor="@color/card_bg"
-                      app:hintTextColor="@color/primary">
-
-                      <com.google.android.material.textfield.TextInputEditText
-                          android:id="@+id/etCapColor"
-                          android:layout_width="match_parent"
-                          android:layout_height="wrap_content"
-                          android:textColor="@color/text_dark"
-                          android:inputType="textCapWords" />
-                  </com.google.android.material.textfield.TextInputLayout>
-
-                  <Button
-                      android:id="@+id/btnPickTime"
-                      style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                      android:layout_width="match_parent"
-                      android:layout_height="56dp"
-                      android:layout_marginTop="20dp"
-                      android:text="⏰ Schedule Time: 08:00 AM"
-                      android:textColor="@color/primary"
-                      android:textSize="16sp" />
-
-                  <Button
-                      android:id="@+id/btnSave"
-                      android:layout_width="match_parent"
-                      android:layout_height="56dp"
-                      android:layout_marginTop="24dp"
-                      android:backgroundTint="@color/primary"
-                      android:text="Save Schedule"
-                      android:textColor="@color/white"
+                      android:text="ALARM ACTIVE"
+                      android:textColor="#FFFFFF"
                       android:textSize="16sp"
                       android:textStyle="bold" />
 
+                  <TextView
+                      android:id="@+id/tvBannerSubtitle"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:text="Next drop details"
+                      android:textColor="#FFFFFF"
+                      android:textSize="14sp"
+                      android:layout_marginTop="4dp" />
+
+                  <LinearLayout
+                      android:id="@+id/bannerActionRow"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal"
+                      android:layout_marginTop="8dp">
+
+                      <Button
+                          android:id="@+id/btnBannerMarkTaken"
+                          android:layout_width="0dp"
+                          android:layout_height="40dp"
+                          android:layout_weight="1.3"
+                          android:text="MARK TAKEN"
+                          android:textSize="12sp"
+                          android:textStyle="bold"
+                          android:textColor="#000000"
+                          android:backgroundTint="#FFFFFF"
+                          android:layout_marginEnd="4dp" />
+
+                      <Button
+                          android:id="@+id/btnBannerDelay5"
+                          android:layout_width="0dp"
+                          android:layout_height="40dp"
+                          android:layout_weight="1"
+                          android:text="Delay 5m"
+                          android:textSize="11sp"
+                          android:textColor="#FFFFFF"
+                          android:backgroundTint="#455A64"
+                          android:layout_marginEnd="4dp" />
+
+                      <Button
+                          android:id="@+id/btnBannerDelay15"
+                          android:layout_width="0dp"
+                          android:layout_height="40dp"
+                          android:layout_weight="1"
+                          android:text="Delay 15m"
+                          android:textSize="11sp"
+                          android:textColor="#FFFFFF"
+                          android:backgroundTint="#455A64"
+                          android:layout_marginEnd="4dp" />
+
+                      <Button
+                          android:id="@+id/btnBannerStopSound"
+                          android:layout_width="0dp"
+                          android:layout_height="40dp"
+                          android:layout_weight="0.9"
+                          android:text="Mute"
+                          android:textSize="11sp"
+                          android:textColor="#FFFFFF"
+                          android:backgroundTint="#263238" />
+                  </LinearLayout>
               </LinearLayout>
-          </ScrollView>
+
+              <!-- Main Scrollable Content -->
+              <ScrollView
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:fillViewport="true">
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="vertical"
+                      android:padding="12dp">
+
+                      <!-- SECTION 1: DROPS / BOTTLES & SPACING -->
+                      <LinearLayout
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:orientation="vertical"
+                          android:background="@color/card_bg"
+                          android:padding="14dp"
+                          android:elevation="2dp"
+                          android:layout_marginBottom="12dp">
+
+                          <LinearLayout
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:orientation="horizontal"
+                              android:gravity="center_vertical">
+
+                              <TextView
+                                  android:id="@+id/tvSectionDropsTitle"
+                                  android:layout_width="0dp"
+                                  android:layout_height="wrap_content"
+                                  android:layout_weight="1"
+                                  android:text="1. Drops &amp; Order (1, 2, 3, 4)"
+                                  android:textColor="@color/text_dark"
+                                  android:textSize="16sp"
+                                  android:textStyle="bold" />
+                          </LinearLayout>
+
+                          <!-- Customizable Gap / Spacing Timer between consecutive drops -->
+                          <LinearLayout
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:orientation="horizontal"
+                              android:gravity="center_vertical"
+                              android:background="@color/surface_subtle"
+                              android:padding="8dp"
+                              android:layout_marginTop="8dp"
+                              android:layout_marginBottom="8dp">
+
+                              <TextView
+                                  android:layout_width="0dp"
+                                  android:layout_height="wrap_content"
+                                  android:layout_weight="1"
+                                  android:text="Wait gap between consecutive drops:"
+                                  android:textColor="@color/text_dark"
+                                  android:textSize="13sp"
+                                  android:textStyle="bold" />
+
+                              <Spinner
+                                  android:id="@+id/spinnerSpacingGap"
+                                  android:layout_width="wrap_content"
+                                  android:layout_height="40dp" />
+                          </LinearLayout>
+
+                          <!-- Dynamic list of Bottles for selected eye -->
+                          <LinearLayout
+                              android:id="@+id/containerBottles"
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:orientation="vertical" />
+
+                          <View
+                              android:layout_width="match_parent"
+                              android:layout_height="1dp"
+                              android:background="@color/divider"
+                              android:layout_marginTop="8dp"
+                              android:layout_marginBottom="8dp" />
+
+                          <!-- Add New Bottle Form -->
+                          <TextView
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="Add Drop Bottle:"
+                              android:textColor="@color/text_light"
+                              android:textSize="12sp"
+                              android:textStyle="bold" />
+
+                          <EditText
+                              android:id="@+id/etBottleName"
+                              android:layout_width="match_parent"
+                              android:layout_height="46dp"
+                              android:hint="Drop Name (e.g. Drop 1 or Moxifloxacin)"
+                              android:textColor="@color/text_dark"
+                              android:textColorHint="@color/text_light"
+                              android:textSize="14sp"
+                              android:inputType="textCapWords"
+                              android:layout_marginTop="4dp" />
+
+                          <LinearLayout
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:orientation="horizontal"
+                              android:layout_marginTop="6dp">
+
+                              <LinearLayout
+                                  android:layout_width="0dp"
+                                  android:layout_height="wrap_content"
+                                  android:layout_weight="1"
+                                  android:orientation="vertical"
+                                  android:layout_marginEnd="6dp">
+
+                                  <TextView
+                                      android:layout_width="wrap_content"
+                                      android:layout_height="wrap_content"
+                                      android:text="Cap Color"
+                                      android:textColor="@color/text_light"
+                                      android:textSize="11sp" />
+
+                                  <Spinner
+                                      android:id="@+id/spinnerCapColor"
+                                      android:layout_width="match_parent"
+                                      android:layout_height="42dp" />
+                              </LinearLayout>
+
+                              <LinearLayout
+                                  android:layout_width="0dp"
+                                  android:layout_height="wrap_content"
+                                  android:layout_weight="1"
+                                  android:orientation="vertical"
+                                  android:layout_marginStart="6dp">
+
+                                  <TextView
+                                      android:layout_width="wrap_content"
+                                      android:layout_height="wrap_content"
+                                      android:text="Duration (Weeks/Months)"
+                                      android:textColor="@color/text_light"
+                                      android:textSize="11sp" />
+
+                                  <Spinner
+                                      android:id="@+id/spinnerDuration"
+                                      android:layout_width="match_parent"
+                                      android:layout_height="42dp" />
+                              </LinearLayout>
+                          </LinearLayout>
+
+                          <Button
+                              android:id="@+id/btnAddBottle"
+                              android:layout_width="match_parent"
+                              android:layout_height="46dp"
+                              android:text="+ Add Drop Bottle"
+                              android:textStyle="bold"
+                              android:textColor="#FFFFFF"
+                              android:backgroundTint="@color/primary"
+                              android:layout_marginTop="8dp" />
+                      </LinearLayout>
+
+                      <!-- SECTION 2: DAILY TIMES & INTERVAL GENERATOR -->
+                      <LinearLayout
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:orientation="vertical"
+                          android:background="@color/card_bg"
+                          android:padding="14dp"
+                          android:elevation="2dp"
+                          android:layout_marginBottom="12dp">
+
+                          <TextView
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:text="2. Daily Times &amp; Intervals (a, b, c, d, e, f)"
+                              android:textColor="@color/text_dark"
+                              android:textSize="16sp"
+                              android:textStyle="bold" />
+
+                          <TextView
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:text="Auto-generate time slots by interval OR add/edit any time manually"
+                              android:textColor="@color/text_light"
+                              android:textSize="12sp"
+                              android:layout_marginTop="2dp" />
+
+                          <LinearLayout
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:orientation="horizontal"
+                              android:gravity="center_vertical"
+                              android:layout_marginTop="10dp">
+
+                              <LinearLayout
+                                  android:layout_width="0dp"
+                                  android:layout_height="wrap_content"
+                                  android:layout_weight="1"
+                                  android:orientation="vertical"
+                                  android:layout_marginEnd="6dp">
+
+                                  <TextView
+                                      android:layout_width="wrap_content"
+                                      android:layout_height="wrap_content"
+                                      android:text="First Dose Time"
+                                      android:textColor="@color/text_light"
+                                      android:textSize="11sp" />
+
+                                  <Button
+                                      android:id="@+id/btnGenStartTime"
+                                      android:layout_width="match_parent"
+                                      android:layout_height="42dp"
+                                      android:text="08:00 AM"
+                                      android:textSize="13sp"
+                                      android:textColor="#FFFFFF"
+                                      android:backgroundTint="#546E7A" />
+                              </LinearLayout>
+
+                              <LinearLayout
+                                  android:layout_width="0dp"
+                                  android:layout_height="wrap_content"
+                                  android:layout_weight="1"
+                                  android:orientation="vertical"
+                                  android:layout_marginStart="6dp">
+
+                                  <TextView
+                                      android:layout_width="wrap_content"
+                                      android:layout_height="wrap_content"
+                                      android:text="How Many Times/Day"
+                                      android:textColor="@color/text_light"
+                                      android:textSize="11sp" />
+
+                                  <Spinner
+                                      android:id="@+id/spinnerGenCount"
+                                      android:layout_width="match_parent"
+                                      android:layout_height="42dp" />
+                              </LinearLayout>
+                          </LinearLayout>
+
+                          <LinearLayout
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:orientation="horizontal"
+                              android:gravity="center_vertical"
+                              android:layout_marginTop="8dp">
+
+                              <LinearLayout
+                                  android:layout_width="0dp"
+                                  android:layout_height="wrap_content"
+                                  android:layout_weight="1"
+                                  android:orientation="vertical"
+                                  android:layout_marginEnd="6dp">
+
+                                  <TextView
+                                      android:layout_width="wrap_content"
+                                      android:layout_height="wrap_content"
+                                      android:text="Time Interval"
+                                      android:textColor="@color/text_light"
+                                      android:textSize="11sp" />
+
+                                  <Spinner
+                                      android:id="@+id/spinnerGenInterval"
+                                      android:layout_width="match_parent"
+                                      android:layout_height="42dp" />
+                              </LinearLayout>
+
+                              <Button
+                                  android:id="@+id/btnGenerateSlots"
+                                  android:layout_width="0dp"
+                                  android:layout_height="46dp"
+                                  android:layout_weight="1"
+                                  android:layout_marginStart="6dp"
+                                  android:text="Generate Slots"
+                                  android:textStyle="bold"
+                                  android:textSize="13sp"
+                                  android:textColor="#FFFFFF"
+                                  android:backgroundTint="@color/accent" />
+                          </LinearLayout>
+
+                          <Button
+                              android:id="@+id/btnAddManualSlot"
+                              android:layout_width="match_parent"
+                              android:layout_height="44dp"
+                              android:text="+ Add Custom Single Time Slot Manually"
+                              android:textSize="13sp"
+                              android:textColor="#FFFFFF"
+                              android:backgroundTint="#455A64"
+                              android:layout_marginTop="8dp" />
+                      </LinearLayout>
+
+                      <!-- SECTION 3: SCHEDULE & DROP MATRIX (a, b, c, d, e, f) -->
+                      <LinearLayout
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:orientation="vertical"
+                          android:background="@color/card_bg"
+                          android:padding="14dp"
+                          android:elevation="2dp"
+                          android:layout_marginBottom="24dp">
+
+                          <TextView
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:text="3. Daily Rounds &amp; Drop Selection"
+                              android:textColor="@color/text_dark"
+                              android:textSize="16sp"
+                              android:textStyle="bold" />
+
+                          <TextView
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:text="• Tap any time badge to change time\n• Check/uncheck which drops (e.g. 1,2,3,4 or 1,3,4) belong to each round\n• Tap 'Take' to log dose &amp; auto-start spacing timer for next drop"
+                              android:textColor="@color/text_light"
+                              android:textSize="12sp"
+                              android:layout_marginTop="4dp"
+                              android:layout_marginBottom="10dp" />
+
+                          <LinearLayout
+                              android:id="@+id/containerTimeSlots"
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:orientation="vertical" />
+                      </LinearLayout>
+
+                  </LinearLayout>
+              </ScrollView>
+          </LinearLayout>
           EOF
 
-          echo "=== 6. Generating AlarmSoundService (Mute & Vibrate Bypass) ==="
+          # 11. Bottle.java
+          cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/Bottle.java
+          package com.example.eyedropreminder;
+
+          public class Bottle {
+              public long id;
+              public String eye;
+              public String name;
+              public String capColor;
+              public int seqOrder;
+              public int durationDays;
+              public long startDateMillis;
+
+              public Bottle(long id, String eye, String name, String capColor, int seqOrder, int durationDays, long startDateMillis) {
+                  this.id = id;
+                  this.eye = eye;
+                  this.name = name;
+                  this.capColor = capColor;
+                  this.seqOrder = seqOrder;
+                  this.durationDays = durationDays;
+                  this.startDateMillis = startDateMillis;
+              }
+
+              public boolean isExpired() {
+                  if (durationDays <= 0 || durationDays >= 3650) return false;
+                  long elapsedMillis = System.currentTimeMillis() - startDateMillis;
+                  long maxMillis = (long) durationDays * 24L * 60L * 60L * 1000L;
+                  return elapsedMillis > maxMillis;
+              }
+
+              public int getRemainingDays() {
+                  if (durationDays <= 0 || durationDays >= 3650) return 999;
+                  long elapsedDays = (System.currentTimeMillis() - startDateMillis) / (24L * 60L * 60L * 1000L);
+                  int rem = durationDays - (int) elapsedDays;
+                  return Math.max(rem, 0);
+              }
+          }
+          EOF
+
+          # 12. TimeSlot.java
+          cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/TimeSlot.java
+          package com.example.eyedropreminder;
+
+          import java.util.Locale;
+
+          public class TimeSlot {
+              public long id;
+              public String eye;
+              public int hour;
+              public int minute;
+
+              public TimeSlot(long id, String eye, int hour, int minute) {
+                  this.id = id;
+                  this.eye = eye;
+                  this.hour = hour;
+                  this.minute = minute;
+              }
+
+              public String getFormattedTime() {
+                  int h = hour % 12;
+                  if (h == 0) h = 12;
+                  String ampm = (hour < 12) ? "AM" : "PM";
+                  return String.format(Locale.getDefault(), "%02d:%02d %s", h, minute, ampm);
+              }
+          }
+          EOF
+
+          # 13. SlotDropItem.java
+          cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/SlotDropItem.java
+          package com.example.eyedropreminder;
+
+          public class SlotDropItem {
+              public long slotId;
+              public Bottle bottle;
+              public boolean enabled;
+              public boolean takenToday;
+              public String takenTime;
+
+              public SlotDropItem(long slotId, Bottle bottle, boolean enabled, boolean takenToday, String takenTime) {
+                  this.slotId = slotId;
+                  this.bottle = bottle;
+                  this.enabled = enabled;
+                  this.takenToday = takenToday;
+                  this.takenTime = takenTime;
+              }
+          }
+          EOF
+
+          # 14. ActiveTimerInfo.java
+          cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/ActiveTimerInfo.java
+          package com.example.eyedropreminder;
+
+          public class ActiveTimerInfo {
+              public long slotId;
+              public long nextTriggerMillis;
+              public String timerType; // "SPACING" or "DELAY"
+
+              public ActiveTimerInfo(long slotId, long nextTriggerMillis, String timerType) {
+                  this.slotId = slotId;
+                  this.nextTriggerMillis = nextTriggerMillis;
+                  this.timerType = timerType;
+              }
+          }
+          EOF
+
+          # 15. DatabaseHelper.java
+          cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/DatabaseHelper.java
+          package com.example.eyedropreminder;
+
+          import android.content.ContentValues;
+          import android.content.Context;
+          import android.database.Cursor;
+          import android.database.sqlite.SQLiteDatabase;
+          import android.database.sqlite.SQLiteOpenHelper;
+
+          import java.text.SimpleDateFormat;
+          import java.util.ArrayList;
+          import java.util.Date;
+          import java.util.List;
+          import java.util.Locale;
+
+          public class DatabaseHelper extends SQLiteOpenHelper {
+
+              private static final String DB_NAME = "eyedrop_care_v2.db";
+              private static final int DB_VERSION = 1;
+
+              public DatabaseHelper(Context context) {
+                  super(context, DB_NAME, null, DB_VERSION);
+              }
+
+              @Override
+              public void onCreate(SQLiteDatabase db) {
+                  db.execSQL("CREATE TABLE eye_settings (" +
+                          "eye TEXT PRIMARY KEY, " +
+                          "spacing_minutes INTEGER DEFAULT 5)");
+
+                  db.execSQL("CREATE TABLE bottles (" +
+                          "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                          "eye TEXT, " +
+                          "name TEXT, " +
+                          "cap_color TEXT, " +
+                          "seq_order INTEGER, " +
+                          "duration_days INTEGER, " +
+                          "start_date INTEGER)");
+
+                  db.execSQL("CREATE TABLE time_slots (" +
+                          "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                          "eye TEXT, " +
+                          "hour INTEGER, " +
+                          "minute INTEGER)");
+
+                  db.execSQL("CREATE TABLE slot_drops (" +
+                          "slot_id INTEGER, " +
+                          "bottle_id INTEGER, " +
+                          "enabled INTEGER DEFAULT 1, " +
+                          "last_taken_day TEXT, " +
+                          "last_taken_time TEXT, " +
+                          "PRIMARY KEY (slot_id, bottle_id))");
+
+                  db.execSQL("CREATE TABLE active_timers (" +
+                          "slot_id INTEGER PRIMARY KEY, " +
+                          "next_trigger_millis INTEGER, " +
+                          "timer_type TEXT)");
+
+                  db.execSQL("INSERT INTO eye_settings (eye, spacing_minutes) VALUES ('LEFT', 5)");
+                  db.execSQL("INSERT INTO eye_settings (eye, spacing_minutes) VALUES ('RIGHT', 5)");
+              }
+
+              @Override
+              public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+                  db.execSQL("DROP TABLE IF EXISTS eye_settings");
+                  db.execSQL("DROP TABLE IF EXISTS bottles");
+                  db.execSQL("DROP TABLE IF EXISTS time_slots");
+                  db.execSQL("DROP TABLE IF EXISTS slot_drops");
+                  db.execSQL("DROP TABLE IF EXISTS active_timers");
+                  onCreate(db);
+              }
+
+              public static String getTodayDateString() {
+                  return new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
+              }
+
+              public static String getCurrentTimeFormatted() {
+                  return new SimpleDateFormat("hh:mm a", Locale.getDefault()).format(new Date());
+              }
+
+              // --- Eye Settings ---
+              public int getSpacingMinutes(String eye) {
+                  SQLiteDatabase db = getReadableDatabase();
+                  Cursor c = db.rawQuery("SELECT spacing_minutes FROM eye_settings WHERE eye = ?", new String[]{eye});
+                  int min = 5;
+                  if (c.moveToFirst()) {
+                      min = c.getInt(0);
+                  }
+                  c.close();
+                  return min;
+              }
+
+              public void setSpacingMinutes(String eye, int minutes) {
+                  SQLiteDatabase db = getWritableDatabase();
+                  ContentValues cv = new ContentValues();
+                  cv.put("eye", eye);
+                  cv.put("spacing_minutes", minutes);
+                  db.insertWithOnConflict("eye_settings", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+              }
+
+              // --- Bottles ---
+              public long addBottle(String eye, String name, String capColor, int durationDays) {
+                  List<Bottle> existing = getBottlesForEye(eye);
+                  int nextOrder = existing.size() + 1;
+
+                  SQLiteDatabase db = getWritableDatabase();
+                  ContentValues cv = new ContentValues();
+                  cv.put("eye", eye);
+                  cv.put("name", name);
+                  cv.put("cap_color", capColor);
+                  cv.put("seq_order", nextOrder);
+                  cv.put("duration_days", durationDays);
+                  cv.put("start_date", System.currentTimeMillis());
+                  long bottleId = db.insert("bottles", null, cv);
+
+                  // Automatically enable this new bottle in all existing time slots for this eye
+                  List<TimeSlot> slots = getTimeSlotsForEye(eye);
+                  for (TimeSlot s : slots) {
+                      ContentValues scv = new ContentValues();
+                      scv.put("slot_id", s.id);
+                      scv.put("bottle_id", bottleId);
+                      scv.put("enabled", 1);
+                      scv.put("last_taken_day", "");
+                      scv.put("last_taken_time", "");
+                      db.insertWithOnConflict("slot_drops", null, scv, SQLiteDatabase.CONFLICT_IGNORE);
+                  }
+                  return bottleId;
+              }
+
+              public List<Bottle> getBottlesForEye(String eye) {
+                  List<Bottle> list = new ArrayList<>();
+                  SQLiteDatabase db = getReadableDatabase();
+                  Cursor c = db.rawQuery("SELECT id, eye, name, cap_color, seq_order, duration_days, start_date " +
+                          "FROM bottles WHERE eye = ? ORDER BY seq_order ASC, id ASC", new String[]{eye});
+                  while (c.moveToNext()) {
+                      list.add(new Bottle(
+                              c.getLong(0),
+                              c.getString(1),
+                              c.getString(2),
+                              c.getString(3),
+                              c.getInt(4),
+                              c.getInt(5),
+                              c.getLong(6)
+                      ));
+                  }
+                  c.close();
+                  return list;
+              }
+
+              public void deleteBottle(long bottleId, String eye) {
+                  SQLiteDatabase db = getWritableDatabase();
+                  db.delete("bottles", "id = ?", new String[]{String.valueOf(bottleId)});
+                  db.delete("slot_drops", "bottle_id = ?", new String[]{String.valueOf(bottleId)});
+                  normalizeBottleOrder(eye);
+              }
+
+              public void moveBottleOrder(String eye, long bottleId, int direction) {
+                  List<Bottle> list = getBottlesForEye(eye);
+                  int idx = -1;
+                  for (int i = 0; i < list.size(); i++) {
+                      if (list.get(i).id == bottleId) {
+                          idx = i;
+                          break;
+                      }
+                  }
+                  if (idx == -1) return;
+                  int targetIdx = idx + direction;
+                  if (targetIdx < 0 || targetIdx >= list.size()) return;
+
+                  Bottle current = list.get(idx);
+                  Bottle neighbor = list.get(targetIdx);
+
+                  SQLiteDatabase db = getWritableDatabase();
+                  ContentValues cv1 = new ContentValues();
+                  cv1.put("seq_order", targetIdx + 1);
+                  db.update("bottles", cv1, "id = ?", new String[]{String.valueOf(current.id)});
+
+                  ContentValues cv2 = new ContentValues();
+                  cv2.put("seq_order", idx + 1);
+                  db.update("bottles", cv2, "id = ?", new String[]{String.valueOf(neighbor.id)});
+
+                  normalizeBottleOrder(eye);
+              }
+
+              private void normalizeBottleOrder(String eye) {
+                  List<Bottle> list = getBottlesForEye(eye);
+                  SQLiteDatabase db = getWritableDatabase();
+                  for (int i = 0; i < list.size(); i++) {
+                      ContentValues cv = new ContentValues();
+                      cv.put("seq_order", i + 1);
+                      db.update("bottles", cv, "id = ?", new String[]{String.valueOf(list.get(i).id)});
+                  }
+              }
+
+              // --- Time Slots ---
+              public long addTimeSlot(String eye, int hour, int minute) {
+                  SQLiteDatabase db = getWritableDatabase();
+                  ContentValues cv = new ContentValues();
+                  cv.put("eye", eye);
+                  cv.put("hour", hour);
+                  cv.put("minute", minute);
+                  long slotId = db.insert("time_slots", null, cv);
+
+                  List<Bottle> bottles = getBottlesForEye(eye);
+                  for (Bottle b : bottles) {
+                      ContentValues scv = new ContentValues();
+                      scv.put("slot_id", slotId);
+                      scv.put("bottle_id", b.id);
+                      scv.put("enabled", 1);
+                      scv.put("last_taken_day", "");
+                      scv.put("last_taken_time", "");
+                      db.insertWithOnConflict("slot_drops", null, scv, SQLiteDatabase.CONFLICT_IGNORE);
+                  }
+                  return slotId;
+              }
+
+              public void updateTimeSlot(long slotId, int hour, int minute) {
+                  SQLiteDatabase db = getWritableDatabase();
+                  ContentValues cv = new ContentValues();
+                  cv.put("hour", hour);
+                  cv.put("minute", minute);
+                  db.update("time_slots", cv, "id = ?", new String[]{String.valueOf(slotId)});
+                  clearActiveTimer(slotId);
+              }
+
+              public void deleteTimeSlot(long slotId) {
+                  SQLiteDatabase db = getWritableDatabase();
+                  db.delete("time_slots", "id = ?", new String[]{String.valueOf(slotId)});
+                  db.delete("slot_drops", "slot_id = ?", new String[]{String.valueOf(slotId)});
+                  db.delete("active_timers", "slot_id = ?", new String[]{String.valueOf(slotId)});
+              }
+
+              public void clearTimeSlotsForEye(String eye) {
+                  List<TimeSlot> slots = getTimeSlotsForEye(eye);
+                  for (TimeSlot s : slots) {
+                      deleteTimeSlot(s.id);
+                  }
+              }
+
+              public List<TimeSlot> getTimeSlotsForEye(String eye) {
+                  List<TimeSlot> list = new ArrayList<>();
+                  SQLiteDatabase db = getReadableDatabase();
+                  Cursor c = db.rawQuery("SELECT id, eye, hour, minute FROM time_slots " +
+                          "WHERE eye = ? ORDER BY hour ASC, minute ASC, id ASC", new String[]{eye});
+                  while (c.moveToNext()) {
+                      list.add(new TimeSlot(c.getLong(0), c.getString(1), c.getInt(2), c.getInt(3)));
+                  }
+                  c.close();
+                  return list;
+              }
+
+              public List<TimeSlot> getAllTimeSlots() {
+                  List<TimeSlot> list = new ArrayList<>();
+                  SQLiteDatabase db = getReadableDatabase();
+                  Cursor c = db.rawQuery("SELECT id, eye, hour, minute FROM time_slots ORDER BY hour ASC, minute ASC", null);
+                  while (c.moveToNext()) {
+                      list.add(new TimeSlot(c.getLong(0), c.getString(1), c.getInt(2), c.getInt(3)));
+                  }
+                  c.close();
+                  return list;
+              }
+
+              public TimeSlot getTimeSlotById(long slotId) {
+                  SQLiteDatabase db = getReadableDatabase();
+                  Cursor c = db.rawQuery("SELECT id, eye, hour, minute FROM time_slots WHERE id = ?",
+                          new String[]{String.valueOf(slotId)});
+                  TimeSlot slot = null;
+                  if (c.moveToFirst()) {
+                      slot = new TimeSlot(c.getLong(0), c.getString(1), c.getInt(2), c.getInt(3));
+                  }
+                  c.close();
+                  return slot;
+              }
+
+              public String getSlotLabel(long slotId, String eye) {
+                  List<TimeSlot> slots = getTimeSlotsForEye(eye);
+                  for (int i = 0; i < slots.size(); i++) {
+                      if (slots.get(i).id == slotId) {
+                          char letter = (char) ('a' + (i % 26));
+                          return "Round " + (i + 1) + " (" + letter + ")";
+                      }
+                  }
+                  return "Round";
+              }
+
+              // --- Slot Drops Matrix & Taken Status ---
+              public List<SlotDropItem> getDropsForSlot(long slotId, String eye) {
+                  List<Bottle> bottles = getBottlesForEye(eye);
+                  List<SlotDropItem> result = new ArrayList<>();
+                  SQLiteDatabase db = getReadableDatabase();
+                  String today = getTodayDateString();
+
+                  for (Bottle b : bottles) {
+                      Cursor c = db.rawQuery("SELECT enabled, last_taken_day, last_taken_time FROM slot_drops " +
+                              "WHERE slot_id = ? AND bottle_id = ?",
+                              new String[]{String.valueOf(slotId), String.valueOf(b.id)});
+                      boolean enabled = true;
+                      boolean takenToday = false;
+                      String takenTime = "";
+                      if (c.moveToFirst()) {
+                          enabled = c.getInt(0) == 1;
+                          String day = c.getString(1);
+                          takenToday = today.equals(day);
+                          takenTime = c.getString(2) != null ? c.getString(2) : "";
+                      } else {
+                          // Ensure row exists
+                          ContentValues scv = new ContentValues();
+                          scv.put("slot_id", slotId);
+                          scv.put("bottle_id", b.id);
+                          scv.put("enabled", 1);
+                          scv.put("last_taken_day", "");
+                          scv.put("last_taken_time", "");
+                          getWritableDatabase().insertWithOnConflict("slot_drops", null, scv, SQLiteDatabase.CONFLICT_IGNORE);
+                      }
+                      c.close();
+                      result.add(new SlotDropItem(slotId, b, enabled, takenToday, takenTime));
+                  }
+                  return result;
+              }
+
+              public void setSlotDropEnabled(long slotId, long bottleId, boolean enabled) {
+                  SQLiteDatabase db = getWritableDatabase();
+                  ContentValues cv = new ContentValues();
+                  cv.put("enabled", enabled ? 1 : 0);
+                  int rows = db.update("slot_drops", cv, "slot_id = ? AND bottle_id = ?",
+                          new String[]{String.valueOf(slotId), String.valueOf(bottleId)});
+                  if (rows == 0) {
+                      cv.put("slot_id", slotId);
+                      cv.put("bottle_id", bottleId);
+                      cv.put("last_taken_day", "");
+                      cv.put("last_taken_time", "");
+                      db.insert("slot_drops", null, cv);
+                  }
+              }
+
+              public void markSlotDropTaken(long slotId, long bottleId, boolean taken) {
+                  SQLiteDatabase db = getWritableDatabase();
+                  ContentValues cv = new ContentValues();
+                  if (taken) {
+                      cv.put("last_taken_day", getTodayDateString());
+                      cv.put("last_taken_time", getCurrentTimeFormatted());
+                  } else {
+                      cv.put("last_taken_day", "");
+                      cv.put("last_taken_time", "");
+                  }
+                  db.update("slot_drops", cv, "slot_id = ? AND bottle_id = ?",
+                          new String[]{String.valueOf(slotId), String.valueOf(bottleId)});
+              }
+
+              public SlotDropItem getNextUntakenDropForSlot(long slotId) {
+                  TimeSlot slot = getTimeSlotById(slotId);
+                  if (slot == null) return null;
+                  List<SlotDropItem> items = getDropsForSlot(slotId, slot.eye);
+                  for (SlotDropItem item : items) {
+                      if (item.enabled && !item.bottle.isExpired() && !item.takenToday) {
+                          return item;
+                      }
+                  }
+                  return null;
+              }
+
+              public int getEnabledDropCountForSlot(long slotId, String eye) {
+                  List<SlotDropItem> items = getDropsForSlot(slotId, eye);
+                  int count = 0;
+                  for (SlotDropItem item : items) {
+                      if (item.enabled && !item.bottle.isExpired()) count++;
+                  }
+                  return count;
+              }
+
+              public int getTakenDropCountForSlot(long slotId, String eye) {
+                  List<SlotDropItem> items = getDropsForSlot(slotId, eye);
+                  int count = 0;
+                  for (SlotDropItem item : items) {
+                      if (item.enabled && !item.bottle.isExpired() && item.takenToday) count++;
+                  }
+                  return count;
+              }
+
+              // --- Active Spacing & Delay Timers ---
+              public void setActiveTimer(long slotId, long nextTriggerMillis, String timerType) {
+                  SQLiteDatabase db = getWritableDatabase();
+                  ContentValues cv = new ContentValues();
+                  cv.put("slot_id", slotId);
+                  cv.put("next_trigger_millis", nextTriggerMillis);
+                  cv.put("timer_type", timerType);
+                  db.insertWithOnConflict("active_timers", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+              }
+
+              public void clearActiveTimer(long slotId) {
+                  SQLiteDatabase db = getWritableDatabase();
+                  db.delete("active_timers", "slot_id = ?", new String[]{String.valueOf(slotId)});
+              }
+
+              public ActiveTimerInfo getActiveTimer(long slotId) {
+                  SQLiteDatabase db = getReadableDatabase();
+                  Cursor c = db.rawQuery("SELECT slot_id, next_trigger_millis, timer_type FROM active_timers WHERE slot_id = ?",
+                          new String[]{String.valueOf(slotId)});
+                  ActiveTimerInfo info = null;
+                  if (c.moveToFirst()) {
+                      info = new ActiveTimerInfo(c.getLong(0), c.getLong(1), c.getString(2));
+                  }
+                  c.close();
+                  return info;
+              }
+
+              public List<ActiveTimerInfo> getAllActiveTimers() {
+                  List<ActiveTimerInfo> list = new ArrayList<>();
+                  SQLiteDatabase db = getReadableDatabase();
+                  Cursor c = db.rawQuery("SELECT slot_id, next_trigger_millis, timer_type FROM active_timers ORDER BY next_trigger_millis ASC", null);
+                  while (c.moveToNext()) {
+                      list.add(new ActiveTimerInfo(c.getLong(0), c.getLong(1), c.getString(2)));
+                  }
+                  c.close();
+                  return list;
+              }
+          }
+          EOF
+
+          # 16. AlarmSoundService.java (Loud Alarm Bypassing Mute/Vibrate)
           cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmSoundService.java
           package com.example.eyedropreminder;
 
@@ -424,82 +1254,111 @@ jobs:
           import android.media.RingtoneManager;
           import android.net.Uri;
           import android.os.Build;
+          import android.os.Handler;
           import android.os.IBinder;
+          import android.os.Looper;
           import android.os.VibrationEffect;
           import android.os.Vibrator;
 
+          @SuppressWarnings("deprecation")
           public class AlarmSoundService extends Service {
-              private static MediaPlayer mediaPlayer;
-              private static Vibrator vibrator;
+
+              public static volatile boolean isRinging = false;
+              public static volatile long activeSlotId = -1;
+
+              private MediaPlayer mediaPlayer;
+              private Vibrator vibrator;
+              private final Handler autoStopHandler = new Handler(Looper.getMainLooper());
+              private final Runnable autoStopRunnable = this::stopAlarm;
 
               @Override
               public int onStartCommand(Intent intent, int flags, int startId) {
-                  String action = intent != null ? intent.getAction() : null;
-
-                  if ("STOP_ALARM".equals(action)) {
+                  if (intent != null && "STOP_ALARM".equals(intent.getAction())) {
                       stopAlarm();
                       stopSelf();
                       return START_NOT_STICKY;
                   }
 
-                  playAlarm();
-                  return START_NOT_STICKY;
+                  if (intent != null) {
+                      activeSlotId = intent.getLongExtra("slot_id", -1);
+                  }
+
+                  startAlarmAudioAndVibration();
+                  return START_STICKY;
               }
 
-              private void playAlarm() {
+              private void startAlarmAudioAndVibration() {
                   stopAlarm();
+                  isRinging = true;
 
                   try {
                       Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
                       if (alarmUri == null) {
-                          alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                          alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                      }
+
+                      AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                      if (am != null) {
+                          int maxVol = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+                          int currentVol = am.getStreamVolume(AudioManager.STREAM_ALARM);
+                          if (currentVol < (maxVol / 2)) {
+                              am.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, (int)(maxVol * 0.8)), 0);
+                          }
                       }
 
                       mediaPlayer = new MediaPlayer();
                       mediaPlayer.setDataSource(this, alarmUri);
-
-                      AudioAttributes audioAttributes = new AudioAttributes.Builder()
+                      mediaPlayer.setAudioAttributes(new AudioAttributes.Builder()
                               .setUsage(AudioAttributes.USAGE_ALARM)
                               .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                              .build();
-
-                      mediaPlayer.setAudioAttributes(audioAttributes);
-                      mediaPlayer.setAudioStreamType(AudioManager.STREAM_ALARM);
+                              .build());
                       mediaPlayer.setLooping(true);
                       mediaPlayer.prepare();
                       mediaPlayer.start();
+                  } catch (Exception e) {
+                      e.printStackTrace();
+                  }
 
+                  try {
                       vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-                      if (vibrator != null) {
-                          long[] pattern = {0, 1000, 500, 1000, 500};
+                      if (vibrator != null && vibrator.hasVibrator()) {
+                          long[] pattern = new long[]{0, 800, 400, 800, 400};
                           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                              vibrator.vibrate(VibrationEffect.createWaveform(pattern, 1));
+                              vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
                           } else {
-                              vibrator.vibrate(pattern, 1);
+                              vibrator.vibrate(pattern, 0);
                           }
                       }
-                  } catch (Exception ignored) {}
+                  } catch (Exception e) {
+                      e.printStackTrace();
+                  }
+
+                  // Safety cutoff after 90 seconds if left unattended
+                  autoStopHandler.postDelayed(autoStopRunnable, 90 * 1000L);
               }
 
-              public static void stopAlarm() {
-                  try {
-                      if (mediaPlayer != null && mediaPlayer.isPlaying()) {
-                          mediaPlayer.stop();
-                          mediaPlayer.reset();
+              private void stopAlarm() {
+                  isRinging = false;
+                  autoStopHandler.removeCallbacks(autoStopRunnable);
+                  if (mediaPlayer != null) {
+                      try {
+                          if (mediaPlayer.isPlaying()) mediaPlayer.stop();
                           mediaPlayer.release();
-                          mediaPlayer = null;
-                      }
-                      if (vibrator != null) {
+                      } catch (Exception ignored) {}
+                      mediaPlayer = null;
+                  }
+                  if (vibrator != null) {
+                      try {
                           vibrator.cancel();
-                          vibrator = null;
-                      }
-                  } catch (Exception ignored) {}
+                      } catch (Exception ignored) {}
+                      vibrator = null;
+                  }
               }
 
               @Override
               public void onDestroy() {
-                  super.onDestroy();
                   stopAlarm();
+                  super.onDestroy();
               }
 
               @Override
@@ -509,7 +1368,110 @@ jobs:
           }
           EOF
 
-          echo "=== 7. Generating AlarmReceiver ==="
+          # 17. AlarmScheduler.java
+          cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmScheduler.java
+          package com.example.eyedropreminder;
+
+          import android.app.AlarmManager;
+          import android.app.PendingIntent;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.os.Build;
+
+          import java.util.Calendar;
+          import java.util.List;
+
+          public class AlarmScheduler {
+
+              public static void scheduleSlotAlarm(Context context, long slotId) {
+                  DatabaseHelper db = new DatabaseHelper(context);
+                  TimeSlot slot = db.getTimeSlotById(slotId);
+                  if (slot == null) {
+                      cancelSlotAlarm(context, slotId);
+                      return;
+                  }
+
+                  int enabledCount = db.getEnabledDropCountForSlot(slotId, slot.eye);
+                  if (enabledCount == 0) {
+                      cancelSlotAlarm(context, slotId);
+                      return;
+                  }
+
+                  long now = System.currentTimeMillis();
+                  long triggerMillis = -1;
+
+                  ActiveTimerInfo timer = db.getActiveTimer(slotId);
+                  SlotDropItem nextUntaken = db.getNextUntakenDropForSlot(slotId);
+
+                  if (timer != null && timer.nextTriggerMillis > now && nextUntaken != null) {
+                      triggerMillis = timer.nextTriggerMillis;
+                  } else {
+                      if (timer != null && timer.nextTriggerMillis <= now) {
+                          db.clearActiveTimer(slotId);
+                      }
+                      Calendar cal = Calendar.getInstance();
+                      cal.set(Calendar.HOUR_OF_DAY, slot.hour);
+                      cal.set(Calendar.MINUTE, slot.minute);
+                      cal.set(Calendar.SECOND, 0);
+                      cal.set(Calendar.MILLISECOND, 0);
+
+                      if (nextUntaken != null && cal.getTimeInMillis() > now) {
+                          triggerMillis = cal.getTimeInMillis();
+                      } else {
+                          cal.add(Calendar.DAY_OF_YEAR, 1);
+                          triggerMillis = cal.getTimeInMillis();
+                      }
+                  }
+
+                  AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                  if (am == null) return;
+
+                  Intent intent = new Intent(context, AlarmReceiver.class);
+                  intent.putExtra("slot_id", slotId);
+
+                  PendingIntent pi = PendingIntent.getBroadcast(
+                          context,
+                          (int) slotId,
+                          intent,
+                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                  );
+
+                  try {
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+                          am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi);
+                      } else {
+                          AlarmManager.AlarmClockInfo clockInfo = new AlarmManager.AlarmClockInfo(triggerMillis, pi);
+                          am.setAlarmClock(clockInfo, pi);
+                      }
+                  } catch (SecurityException e) {
+                      am.set(AlarmManager.RTC_WAKEUP, triggerMillis, pi);
+                  }
+              }
+
+              public static void cancelSlotAlarm(Context context, long slotId) {
+                  AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                  if (am == null) return;
+                  Intent intent = new Intent(context, AlarmReceiver.class);
+                  PendingIntent pi = PendingIntent.getBroadcast(
+                          context,
+                          (int) slotId,
+                          intent,
+                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                  );
+                  am.cancel(pi);
+              }
+
+              public static void rescheduleAll(Context context) {
+                  DatabaseHelper db = new DatabaseHelper(context);
+                  List<TimeSlot> allSlots = db.getAllTimeSlots();
+                  for (TimeSlot s : allSlots) {
+                      scheduleSlotAlarm(context, s.id);
+                  }
+              }
+          }
+          EOF
+
+          # 18. AlarmReceiver.java
           cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmReceiver.java
           package com.example.eyedropreminder;
 
@@ -519,255 +1481,1101 @@ jobs:
           import android.content.BroadcastReceiver;
           import android.content.Context;
           import android.content.Intent;
-          import android.media.AudioAttributes;
-          import android.media.RingtoneManager;
           import android.os.Build;
+
           import androidx.core.app.NotificationCompat;
 
           public class AlarmReceiver extends BroadcastReceiver {
-              public static final String CHANNEL_ID = "EYE_DROP_CRITICAL_ALARM";
+
+              public static final String CHANNEL_ID = "eyedrop_alarm_channel_v2";
+              public static final String ACTION_UI_REFRESH = "com.example.eyedropreminder.UI_REFRESH";
 
               @Override
               public void onReceive(Context context, Intent intent) {
-                  int id = intent.getIntExtra("ID", (int) System.currentTimeMillis());
-                  String medicine = intent.getStringExtra("MEDICINE");
-                  String eye = intent.getStringExtra("EYE");
-                  String color = intent.getStringExtra("COLOR");
+                  long slotId = intent.getLongExtra("slot_id", -1);
+                  if (slotId == -1) return;
 
-                  if (medicine == null) medicine = "Scheduled Eye Drop";
-                  if (eye == null) eye = "Eye";
-                  if (color == null) color = "Standard";
+                  DatabaseHelper db = new DatabaseHelper(context);
+                  db.clearActiveTimer(slotId);
 
-                  Intent soundIntent = new Intent(context, AlarmSoundService.class);
-                  context.startService(soundIntent);
+                  TimeSlot slot = db.getTimeSlotById(slotId);
+                  if (slot == null) return;
 
-                  NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                  SlotDropItem nextDrop = db.getNextUntakenDropForSlot(slotId);
+                  if (nextDrop == null) {
+                      // All drops for this round are already taken today; schedule tomorrow
+                      AlarmScheduler.scheduleSlotAlarm(context, slotId);
+                      return;
+                  }
+
+                  // Start loud alarm sound service bypassing Mute/Vibrate
+                  Intent serviceIntent = new Intent(context, AlarmSoundService.class);
+                  serviceIntent.putExtra("slot_id", slotId);
+                  context.startService(serviceIntent);
+
+                  // Show high-priority notification with MARK TAKEN and DELAY buttons
+                  showAlarmNotification(context, db, slot, nextDrop);
+
+                  // Schedule fallback for tomorrow in case notification is ignored
+                  AlarmScheduler.scheduleSlotAlarm(context, slotId);
+
+                  // Refresh UI if app is open
+                  Intent refreshIntent = new Intent(ACTION_UI_REFRESH);
+                  refreshIntent.setPackage(context.getPackageName());
+                  context.sendBroadcast(refreshIntent);
+              }
+
+              public static void showAlarmNotification(Context context, DatabaseHelper db, TimeSlot slot, SlotDropItem nextDrop) {
+                  NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                  if (nm == null) return;
 
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                       NotificationChannel channel = new NotificationChannel(
                               CHANNEL_ID,
-                              "Urgent Eye Drop Alarms",
+                              "Eye Drop Alarms",
                               NotificationManager.IMPORTANCE_HIGH
                       );
-                      channel.setDescription("Critical cataract medication reminders");
-                      channel.setBypassDnd(true);
+                      channel.setDescription("Loud reminders for post-surgery eye drops");
                       channel.enableVibration(true);
-
-                      AudioAttributes attrs = new AudioAttributes.Builder()
-                              .setUsage(AudioAttributes.USAGE_ALARM)
-                              .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                              .build();
-                      channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), attrs);
-
-                      if (manager != null) manager.createNotificationChannel(channel);
+                      nm.createNotificationChannel(channel);
                   }
 
-                  Intent takenIntent = new Intent(context, NotificationActionReceiver.class);
-                  takenIntent.setAction("ACTION_MARK_TAKEN");
-                  takenIntent.putExtra("ID", id);
-                  PendingIntent takenPendingIntent = PendingIntent.getBroadcast(
-                          context, id * 10 + 1, takenIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                  String eyeLabel = "LEFT".equals(slot.eye) ? "LEFT EYE (Blue)" : "RIGHT EYE (Green)";
+                  String roundLabel = db.getSlotLabel(slot.id, slot.eye);
+                  int takenCount = db.getTakenDropCountForSlot(slot.id, slot.eye);
+                  int totalCount = db.getEnabledDropCountForSlot(slot.id, slot.eye);
 
-                  Intent waitIntent = new Intent(context, NotificationActionReceiver.class);
-                  waitIntent.setAction("ACTION_WAIT_5_MINS");
-                  waitIntent.putExtra("ID", id);
-                  waitIntent.putExtra("MEDICINE", medicine);
-                  waitIntent.putExtra("EYE", eye);
-                  waitIntent.putExtra("COLOR", color);
-                  PendingIntent waitPendingIntent = PendingIntent.getBroadcast(
-                          context, id * 10 + 2, waitIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                  String title = eyeLabel + " • " + roundLabel + " (" + slot.getFormattedTime() + ")";
+                  String body = "Give Drop #" + nextDrop.bottle.seqOrder + ": " + nextDrop.bottle.name
+                          + " [" + nextDrop.bottle.capColor + " Cap] (" + (takenCount + 1) + " of " + totalCount + ")";
+
+                  Intent openAppIntent = new Intent(context, MainActivity.class);
+                  openAppIntent.putExtra("target_eye", slot.eye);
+                  openAppIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                  PendingIntent contentPi = PendingIntent.getActivity(
+                          context,
+                          (int) (slot.id * 10),
+                          openAppIntent,
+                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                  );
+
+                  // Action 1: Mark Taken
+                  Intent takenIntent = new Intent(context, NotificationActionReceiver.class);
+                  takenIntent.setAction(NotificationActionReceiver.ACTION_MARK_TAKEN);
+                  takenIntent.putExtra("slot_id", slot.id);
+                  takenIntent.putExtra("bottle_id", nextDrop.bottle.id);
+                  PendingIntent takenPi = PendingIntent.getBroadcast(
+                          context,
+                          (int) (slot.id * 10 + 1),
+                          takenIntent,
+                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                  );
+
+                  // Action 2: Delay 5 Mins
+                  Intent delay5Intent = new Intent(context, NotificationActionReceiver.class);
+                  delay5Intent.setAction(NotificationActionReceiver.ACTION_DELAY);
+                  delay5Intent.putExtra("slot_id", slot.id);
+                  delay5Intent.putExtra("delay_minutes", 5);
+                  PendingIntent delay5Pi = PendingIntent.getBroadcast(
+                          context,
+                          (int) (slot.id * 10 + 2),
+                          delay5Intent,
+                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                  );
+
+                  // Action 3: Delay 15 Mins
+                  Intent delay15Intent = new Intent(context, NotificationActionReceiver.class);
+                  delay15Intent.setAction(NotificationActionReceiver.ACTION_DELAY);
+                  delay15Intent.putExtra("slot_id", slot.id);
+                  delay15Intent.putExtra("delay_minutes", 15);
+                  PendingIntent delay15Pi = PendingIntent.getBroadcast(
+                          context,
+                          (int) (slot.id * 10 + 3),
+                          delay15Intent,
+                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                  );
 
                   NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                           .setSmallIcon(R.drawable.ic_app_icon)
-                          .setContentTitle("👁️ " + eye + ": " + medicine)
-                          .setContentText("Cap: " + color + " • Wait 5 mins between drops!")
-                          .setStyle(new NotificationCompat.BigTextStyle()
-                                  .bigText("Time to apply " + medicine + " to " + eye + ".\nBottle Cap: " + color + ".\n\n⚠️ Wait 5 minutes before applying other drops!"))
+                          .setContentTitle(title)
+                          .setContentText(body)
+                          .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                           .setPriority(NotificationCompat.PRIORITY_MAX)
                           .setCategory(NotificationCompat.CATEGORY_ALARM)
-                          .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                          .setAutoCancel(false)
                           .setOngoing(true)
-                          .setAutoCancel(true)
-                          .addAction(android.R.drawable.checkbox_on_background, "✅ MARK TAKEN", takenPendingIntent)
-                          .addAction(android.R.drawable.ic_lock_idle_alarm, "⏳ WAIT 5 MINS", waitPendingIntent);
+                          .setContentIntent(contentPi)
+                          .addAction(0, "MARK TAKEN", takenPi)
+                          .addAction(0, "DELAY 5M", delay5Pi)
+                          .addAction(0, "DELAY 15M", delay15Pi);
 
-                  if (manager != null) {
-                      manager.notify(id, builder.build());
-                  }
-
-                  if (id > 0 && id != 9999) {
-                      DatabaseHelper db = new DatabaseHelper(context);
-                      for (EyeDropReminder r : db.getAllReminders()) {
-                          if (r.getId() == id) {
-                              AlarmScheduler.schedule(context, r);
-                              break;
-                          }
-                      }
-                  }
+                  nm.notify((int) slot.id, builder.build());
               }
           }
           EOF
 
-          echo "=== 8. Generating NotificationActionReceiver ==="
+          # 19. NotificationActionReceiver.java
           cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/NotificationActionReceiver.java
           package com.example.eyedropreminder;
 
-          import android.app.AlarmManager;
           import android.app.NotificationManager;
-          import android.app.PendingIntent;
           import android.content.BroadcastReceiver;
           import android.content.Context;
           import android.content.Intent;
-          import android.os.Build;
           import android.widget.Toast;
 
           public class NotificationActionReceiver extends BroadcastReceiver {
 
+              public static final String ACTION_MARK_TAKEN = "com.example.eyedropreminder.ACTION_MARK_TAKEN";
+              public static final String ACTION_DELAY = "com.example.eyedropreminder.ACTION_DELAY";
+
               @Override
               public void onReceive(Context context, Intent intent) {
-                  String action = intent.getAction();
-                  int id = intent.getIntExtra("ID", 0);
+                  if (intent == null || intent.getAction() == null) return;
 
+                  long slotId = intent.getLongExtra("slot_id", -1);
+                  if (slotId == -1) return;
+
+                  // Stop ringing alarm immediately
                   Intent stopSound = new Intent(context, AlarmSoundService.class);
                   stopSound.setAction("STOP_ALARM");
                   context.startService(stopSound);
 
-                  NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-                  if (manager != null) {
-                      manager.cancel(id);
+                  NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                  if (nm != null) {
+                      nm.cancel((int) slotId);
                   }
 
-                  if ("ACTION_MARK_TAKEN".equals(action)) {
-                      DatabaseHelper db = new DatabaseHelper(context);
-                      db.markAsTaken(id);
-                      Toast.makeText(context, "Recorded: Marked as taken!", Toast.LENGTH_SHORT).show();
+                  DatabaseHelper db = new DatabaseHelper(context);
+                  TimeSlot slot = db.getTimeSlotById(slotId);
+                  if (slot == null) return;
 
-                      Intent updateUI = new Intent("com.example.eyedropreminder.REFRESH_UI");
-                      context.sendBroadcast(updateUI);
+                  if (ACTION_MARK_TAKEN.equals(intent.getAction())) {
+                      long bottleId = intent.getLongExtra("bottle_id", -1);
+                      if (bottleId != -1) {
+                          handleMarkDropTaken(context, db, slot, bottleId);
+                      }
+                  } else if (ACTION_DELAY.equals(intent.getAction())) {
+                      int delayMins = intent.getIntExtra("delay_minutes", 5);
+                      handleDelaySlot(context, db, slot, delayMins);
+                  }
 
-                  } else if ("ACTION_WAIT_5_MINS".equals(action)) {
-                      String medicine = intent.getStringExtra("MEDICINE");
-                      String eye = intent.getStringExtra("EYE");
-                      String color = intent.getStringExtra("COLOR");
+                  Intent refreshIntent = new Intent(AlarmReceiver.ACTION_UI_REFRESH);
+                  refreshIntent.setPackage(context.getPackageName());
+                  context.sendBroadcast(refreshIntent);
+              }
 
-                      AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-                      Intent alarmIntent = new Intent(context, AlarmReceiver.class);
-                      alarmIntent.putExtra("ID", id);
-                      alarmIntent.putExtra("MEDICINE", medicine + " (5m Interval)");
-                      alarmIntent.putExtra("EYE", eye);
-                      alarmIntent.putExtra("COLOR", color);
+              public static void handleMarkDropTaken(Context context, DatabaseHelper db, TimeSlot slot, long bottleId) {
+                  db.markSlotDropTaken(slot.id, bottleId, true);
 
-                      PendingIntent pi = PendingIntent.getBroadcast(
-                              context, id * 100 + 99, alarmIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                  SlotDropItem nextUntaken = db.getNextUntakenDropForSlot(slot.id);
+                  if (nextUntaken != null) {
+                      int spacingMins = db.getSpacingMinutes(slot.eye);
+                      long nextTrigger = System.currentTimeMillis() + (spacingMins * 60L * 1000L);
+                      db.setActiveTimer(slot.id, nextTrigger, "SPACING");
+                      AlarmScheduler.scheduleSlotAlarm(context, slot.id);
+                      Toast.makeText(context,
+                              "Drop Taken! Waiting " + spacingMins + " min for next drop (#" + nextUntaken.bottle.seqOrder + " " + nextUntaken.bottle.name + ")",
+                              Toast.LENGTH_LONG).show();
+                  } else {
+                      db.clearActiveTimer(slot.id);
+                      AlarmScheduler.scheduleSlotAlarm(context, slot.id);
+                      Toast.makeText(context,
+                              "Round Complete! All drops for " + slot.getFormattedTime() + " taken.",
+                              Toast.LENGTH_LONG).show();
+                  }
+              }
 
-                      long fiveMinsFromNow = System.currentTimeMillis() + (5 * 60 * 1000);
+              public static void handleDelaySlot(Context context, DatabaseHelper db, TimeSlot slot, int delayMins) {
+                  long nextTrigger = System.currentTimeMillis() + (delayMins * 60L * 1000L);
+                  db.setActiveTimer(slot.id, nextTrigger, "DELAY");
+                  AlarmScheduler.scheduleSlotAlarm(context, slot.id);
+                  Toast.makeText(context,
+                          "Round delayed by " + delayMins + " minutes.",
+                          Toast.LENGTH_SHORT).show();
+              }
+          }
+          EOF
 
-                      if (alarmManager != null) {
-                          AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(fiveMinsFromNow, pi);
-                          alarmManager.setAlarmClock(info, pi);
+          # 20. BootReceiver.java
+          cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/BootReceiver.java
+          package com.example.eyedropreminder;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+
+          public class BootReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  AlarmScheduler.rescheduleAll(context);
+              }
+          }
+          EOF
+
+          # 21. MainActivity.java
+          cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/MainActivity.java
+          package com.example.eyedropreminder;
+
+          import android.Manifest;
+          import android.app.AlertDialog;
+          import android.app.NotificationManager;
+          import android.app.TimePickerDialog;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.IntentFilter;
+          import android.content.pm.PackageManager;
+          import android.content.res.ColorStateList;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.AdapterView;
+          import android.widget.ArrayAdapter;
+          import android.widget.Button;
+          import android.widget.CheckBox;
+          import android.widget.EditText;
+          import android.widget.LinearLayout;
+          import android.widget.Spinner;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          import androidx.appcompat.app.AppCompatActivity;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+
+          import java.util.List;
+          import java.util.Locale;
+
+          public class MainActivity extends AppCompatActivity {
+
+              private DatabaseHelper db;
+              private String currentEye = "LEFT"; // "LEFT" or "RIGHT"
+
+              private LinearLayout headerBar;
+              private TextView tvAppTitle;
+              private Button btnTabLeftEye, btnTabRightEye;
+
+              // Active Alarm / Countdown Banner
+              private LinearLayout bannerActiveStatus;
+              private TextView tvBannerTitle, tvBannerSubtitle;
+              private Button btnBannerMarkTaken, btnBannerDelay5, btnBannerDelay15, btnBannerStopSound;
+
+              // Section 1: Bottles & Spacing
+              private TextView tvSectionDropsTitle;
+              private Spinner spinnerSpacingGap;
+              private LinearLayout containerBottles;
+              private EditText etBottleName;
+              private Spinner spinnerCapColor, spinnerDuration;
+              private Button btnAddBottle;
+
+              // Section 2: Generator & Manual Slots
+              private Button btnGenStartTime, btnGenerateSlots, btnAddManualSlot;
+              private Spinner spinnerGenCount, spinnerGenInterval;
+              private int genStartHour = 8;
+              private int genStartMinute = 0;
+
+              // Section 3: Time Slots Matrix
+              private LinearLayout containerTimeSlots;
+
+              private final int[] SPACING_OPTIONS_MINS = {1, 2, 3, 5, 10, 15, 20, 30};
+              private final String[] SPACING_LABELS = {"1 min", "2 mins", "3 mins", "5 mins", "10 mins", "15 mins", "20 mins", "30 mins"};
+
+              private final String[] CAP_COLORS = {"Pink", "Tan", "White", "Yellow", "Green", "Blue", "Red", "Purple", "Orange", "Grey"};
+
+              private final String[] DURATION_LABELS = {"1 Week", "2 Weeks", "3 Weeks", "4 Weeks", "6 Weeks", "8 Weeks", "3 Months", "6 Months", "Ongoing"};
+              private final int[] DURATION_DAYS = {7, 14, 21, 28, 42, 56, 90, 180, 3650};
+
+              private final String[] GEN_COUNT_LABELS = {"1 time", "2 times", "3 times", "4 times", "5 times", "6 times", "7 times", "8 times", "10 times", "12 times"};
+              private final int[] GEN_COUNTS = {1, 2, 3, 4, 5, 6, 7, 8, 10, 12};
+
+              private final String[] GEN_INTERVAL_LABELS = {
+                      "Every 30 mins", "Every 1 hour", "Every 1.5 hours", "Every 2 hours",
+                      "Every 2.5 hours", "Every 3 hours", "Every 4 hours", "Every 6 hours",
+                      "Every 8 hours", "Every 12 hours"
+              };
+              private final int[] GEN_INTERVAL_MINS = {30, 60, 90, 120, 150, 180, 240, 360, 480, 720};
+
+              private boolean suppressSpacingSpinnerCallback = false;
+
+              private final Handler tickHandler = new Handler(Looper.getMainLooper());
+              private final Runnable tickRunnable = new Runnable() {
+                  @Override
+                  public void run() {
+                      updateActiveBanner();
+                      tickHandler.postDelayed(this, 1000L);
+                  }
+              };
+
+              private final BroadcastReceiver uiRefreshReceiver = new BroadcastReceiver() {
+                  @Override
+                  public void onReceive(Context context, Intent intent) {
+                      refreshAllViews();
+                  }
+              };
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  setContentView(R.layout.activity_main);
+
+                  db = new DatabaseHelper(this);
+                  requestNotificationPermissionIfNeeded();
+
+                  if (getIntent() != null && getIntent().hasExtra("target_eye")) {
+                      String target = getIntent().getStringExtra("target_eye");
+                      if ("RIGHT".equals(target) || "LEFT".equals(target)) {
+                          currentEye = target;
+                      }
+                  }
+
+                  bindViews();
+                  setupSpinnersAndListeners();
+                  switchEyeTab(currentEye);
+                  AlarmScheduler.rescheduleAll(this);
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  IntentFilter filter = new IntentFilter(AlarmReceiver.ACTION_UI_REFRESH);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                      registerReceiver(uiRefreshReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                  } else {
+                      registerReceiver(uiRefreshReceiver, filter);
+                  }
+                  refreshAllViews();
+                  tickHandler.post(tickRunnable);
+              }
+
+              @Override
+              protected void onPause() {
+                  super.onPause();
+                  try {
+                      unregisterReceiver(uiRefreshReceiver);
+                  } catch (Exception ignored) {}
+                  tickHandler.removeCallbacks(tickRunnable);
+              }
+
+              private void bindViews() {
+                  headerBar = findViewById(R.id.headerBar);
+                  tvAppTitle = findViewById(R.id.tvAppTitle);
+                  btnTabLeftEye = findViewById(R.id.btnTabLeftEye);
+                  btnTabRightEye = findViewById(R.id.btnTabRightEye);
+
+                  bannerActiveStatus = findViewById(R.id.bannerActiveStatus);
+                  tvBannerTitle = findViewById(R.id.tvBannerTitle);
+                  tvBannerSubtitle = findViewById(R.id.tvBannerSubtitle);
+                  btnBannerMarkTaken = findViewById(R.id.btnBannerMarkTaken);
+                  btnBannerDelay5 = findViewById(R.id.btnBannerDelay5);
+                  btnBannerDelay15 = findViewById(R.id.btnBannerDelay15);
+                  btnBannerStopSound = findViewById(R.id.btnBannerStopSound);
+
+                  tvSectionDropsTitle = findViewById(R.id.tvSectionDropsTitle);
+                  spinnerSpacingGap = findViewById(R.id.spinnerSpacingGap);
+                  containerBottles = findViewById(R.id.containerBottles);
+                  etBottleName = findViewById(R.id.etBottleName);
+                  spinnerCapColor = findViewById(R.id.spinnerCapColor);
+                  spinnerDuration = findViewById(R.id.spinnerDuration);
+                  btnAddBottle = findViewById(R.id.btnAddBottle);
+
+                  btnGenStartTime = findViewById(R.id.btnGenStartTime);
+                  spinnerGenCount = findViewById(R.id.spinnerGenCount);
+                  spinnerGenInterval = findViewById(R.id.spinnerGenInterval);
+                  btnGenerateSlots = findViewById(R.id.btnGenerateSlots);
+                  btnAddManualSlot = findViewById(R.id.btnAddManualSlot);
+
+                  containerTimeSlots = findViewById(R.id.containerTimeSlots);
+              }
+
+              private void setupSpinnersAndListeners() {
+                  // Eye Tabs
+                  btnTabLeftEye.setOnClickListener(v -> switchEyeTab("LEFT"));
+                  btnTabRightEye.setOnClickListener(v -> switchEyeTab("RIGHT"));
+
+                  // Spacing Spinner
+                  ArrayAdapter<String> spacingAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, SPACING_LABELS);
+                  spacingAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                  spinnerSpacingGap.setAdapter(spacingAdapter);
+                  spinnerSpacingGap.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                      @Override
+                      public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                          if (suppressSpacingSpinnerCallback) return;
+                          int mins = SPACING_OPTIONS_MINS[position];
+                          db.setSpacingMinutes(currentEye, mins);
+                      }
+                      @Override
+                      public void onNothingSelected(AdapterView<?> parent) {}
+                  });
+
+                  // Cap Color Spinner
+                  ArrayAdapter<String> colorAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, CAP_COLORS);
+                  colorAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                  spinnerCapColor.setAdapter(colorAdapter);
+
+                  // Duration Spinner (Default 4 Weeks = index 3)
+                  ArrayAdapter<String> durationAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, DURATION_LABELS);
+                  durationAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                  spinnerDuration.setAdapter(durationAdapter);
+                  spinnerDuration.setSelection(3);
+
+                  // Add Bottle Button
+                  btnAddBottle.setOnClickListener(v -> {
+                      String name = etBottleName.getText().toString().trim();
+                      if (name.isEmpty()) {
+                          int nextNum = db.getBottlesForEye(currentEye).size() + 1;
+                          name = "Drop " + nextNum;
+                      }
+                      String color = CAP_COLORS[spinnerCapColor.getSelectedItemPosition()];
+                      int durationDays = DURATION_DAYS[spinnerDuration.getSelectedItemPosition()];
+
+                      db.addBottle(currentEye, name, color, durationDays);
+                      etBottleName.setText("");
+                      AlarmScheduler.rescheduleAll(this);
+                      refreshAllViews();
+                      Toast.makeText(this, "Added " + name + " (" + color + " Cap)", Toast.LENGTH_SHORT).show();
+                  });
+
+                  // Generator Start Time Picker
+                  updateGenStartTimeButtonText();
+                  btnGenStartTime.setOnClickListener(v -> {
+                      new TimePickerDialog(this, (view, hourOfDay, minute) -> {
+                          genStartHour = hourOfDay;
+                          genStartMinute = minute;
+                          updateGenStartTimeButtonText();
+                      }, genStartHour, genStartMinute, false).show();
+                  });
+
+                  // Generator Count Spinner (Default 6 times = index 5)
+                  ArrayAdapter<String> countAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, GEN_COUNT_LABELS);
+                  countAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                  spinnerGenCount.setAdapter(countAdapter);
+                  spinnerGenCount.setSelection(5);
+
+                  // Generator Interval Spinner (Default Every 2 hours = index 3)
+                  ArrayAdapter<String> intervalAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, GEN_INTERVAL_LABELS);
+                  intervalAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                  spinnerGenInterval.setAdapter(intervalAdapter);
+                  spinnerGenInterval.setSelection(3);
+
+                  // Generate Time Slots Button
+                  btnGenerateSlots.setOnClickListener(v -> {
+                      int count = GEN_COUNTS[spinnerGenCount.getSelectedItemPosition()];
+                      int intervalMins = GEN_INTERVAL_MINS[spinnerGenInterval.getSelectedItemPosition()];
+                      List<TimeSlot> existing = db.getTimeSlotsForEye(currentEye);
+                      if (!existing.isEmpty()) {
+                          new AlertDialog.Builder(this)
+                                  .setTitle("Generate New Time Slots?")
+                                  .setMessage("This will replace the current " + existing.size() + " time slots for " + currentEye + " EYE with " + count + " new slots.")
+                                  .setPositiveButton("Generate", (d, w) -> executeSlotGeneration(count, intervalMins))
+                                  .setNegativeButton("Cancel", null)
+                                  .show();
+                      } else {
+                          executeSlotGeneration(count, intervalMins);
+                      }
+                  });
+
+                  // Add Single Manual Time Slot Button
+                  btnAddManualSlot.setOnClickListener(v -> {
+                      new TimePickerDialog(this, (view, hourOfDay, minute) -> {
+                          long slotId = db.addTimeSlot(currentEye, hourOfDay, minute);
+                          AlarmScheduler.scheduleSlotAlarm(this, slotId);
+                          refreshAllViews();
+                      }, 8, 0, false).show();
+                  });
+
+                  // Active Banner Stop Sound button
+                  btnBannerStopSound.setOnClickListener(v -> {
+                      stopRingingService();
+                      updateActiveBanner();
+                  });
+              }
+
+              private void executeSlotGeneration(int count, int intervalMins) {
+                  db.clearTimeSlotsForEye(currentEye);
+                  int baseMinutes = genStartHour * 60 + genStartMinute;
+                  for (int i = 0; i < count; i++) {
+                      int totalMins = (baseMinutes + (i * intervalMins)) % (24 * 60);
+                      int h = totalMins / 60;
+                      int m = totalMins % 60;
+                      db.addTimeSlot(currentEye, h, m);
+                  }
+                  AlarmScheduler.rescheduleAll(this);
+                  refreshAllViews();
+                  Toast.makeText(this, "Generated " + count + " time slots for " + currentEye + " EYE", Toast.LENGTH_SHORT).show();
+              }
+
+              private void updateGenStartTimeButtonText() {
+                  int h = genStartHour % 12;
+                  if (h == 0) h = 12;
+                  String ampm = (genStartHour < 12) ? "AM" : "PM";
+                  btnGenStartTime.setText(String.format(Locale.getDefault(), "%02d:%02d %s", h, genStartMinute, ampm));
+              }
+
+              private void switchEyeTab(String eye) {
+                  currentEye = eye;
+                  int activeBlue = Color.parseColor("#0288D1");
+                  int activeGreen = Color.parseColor("#2E7D32");
+                  int inactiveGray = Color.parseColor("#78909C");
+
+                  if ("LEFT".equals(eye)) {
+                      headerBar.setBackgroundColor(activeBlue);
+                      tvAppTitle.setText("Eye Drop Care — LEFT EYE");
+                      btnTabLeftEye.setBackgroundTintList(ColorStateList.valueOf(activeBlue));
+                      btnTabRightEye.setBackgroundTintList(ColorStateList.valueOf(inactiveGray));
+                      btnAddBottle.setBackgroundTintList(ColorStateList.valueOf(activeBlue));
+                      tvSectionDropsTitle.setText("1. Left Eye Drops & Sequence Order");
+                  } else {
+                      headerBar.setBackgroundColor(activeGreen);
+                      tvAppTitle.setText("Eye Drop Care — RIGHT EYE");
+                      btnTabLeftEye.setBackgroundTintList(ColorStateList.valueOf(inactiveGray));
+                      btnTabRightEye.setBackgroundTintList(ColorStateList.valueOf(activeGreen));
+                      btnAddBottle.setBackgroundTintList(ColorStateList.valueOf(activeGreen));
+                      tvSectionDropsTitle.setText("1. Right Eye Drops & Sequence Order");
+                  }
+
+                  // Sync spacing spinner
+                  int currentSpacing = db.getSpacingMinutes(currentEye);
+                  suppressSpacingSpinnerCallback = true;
+                  for (int i = 0; i < SPACING_OPTIONS_MINS.length; i++) {
+                      if (SPACING_OPTIONS_MINS[i] == currentSpacing) {
+                          spinnerSpacingGap.setSelection(i);
+                          break;
+                      }
+                  }
+                  suppressSpacingSpinnerCallback = false;
+
+                  refreshAllViews();
+              }
+
+              private void refreshAllViews() {
+                  renderBottlesList();
+                  renderTimeSlotsMatrix();
+                  updateActiveBanner();
+              }
+
+              private void renderBottlesList() {
+                  containerBottles.removeAllViews();
+                  List<Bottle> bottles = db.getBottlesForEye(currentEye);
+
+                  if (bottles.isEmpty()) {
+                      TextView empty = new TextView(this);
+                      empty.setText("No drops added for " + currentEye + " EYE yet. Add your drops (e.g. 1, 2, 3, 4) below.");
+                      empty.setTextColor(ContextCompat.getColor(this, R.color.text_light));
+                      empty.setTextSize(13f);
+                      empty.setPadding(8, 12, 8, 12);
+                      containerBottles.addView(empty);
+                      return;
+                  }
+
+                  for (int i = 0; i < bottles.size(); i++) {
+                      final Bottle b = bottles.get(i);
+
+                      LinearLayout row = new LinearLayout(this);
+                      row.setOrientation(LinearLayout.HORIZONTAL);
+                      row.setGravity(Gravity.CENTER_VERTICAL);
+                      row.setPadding(10, 10, 10, 10);
+                      LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                              LinearLayout.LayoutParams.MATCH_PARENT,
+                              LinearLayout.LayoutParams.WRAP_CONTENT
+                      );
+                      rowLp.setMargins(0, 4, 0, 4);
+                      row.setLayoutParams(rowLp);
+                      row.setBackgroundColor(ContextCompat.getColor(this, R.color.surface_subtle));
+
+                      // Cap color badge
+                      TextView colorBadge = new TextView(this);
+                      colorBadge.setText(b.capColor.toUpperCase(Locale.getDefault()));
+                      colorBadge.setTextSize(10f);
+                      colorBadge.setTypeface(null, Typeface.BOLD);
+                      colorBadge.setPadding(14, 8, 14, 8);
+                      colorBadge.setTextColor(getContrastTextColor(b.capColor));
+                      GradientDrawable badgeBg = new GradientDrawable();
+                      badgeBg.setCornerRadius(12f);
+                      badgeBg.setColor(getCapColorInt(b.capColor));
+                      badgeBg.setStroke(2, Color.parseColor("#55000000"));
+                      colorBadge.setBackground(badgeBg);
+                      row.addView(colorBadge);
+
+                      // Info column
+                      LinearLayout infoCol = new LinearLayout(this);
+                      infoCol.setOrientation(LinearLayout.VERTICAL);
+                      infoCol.setPadding(16, 0, 8, 0);
+                      LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                      infoCol.setLayoutParams(infoLp);
+
+                      TextView tvName = new TextView(this);
+                      tvName.setText("Drop #" + b.seqOrder + ": " + b.name);
+                      tvName.setTextColor(ContextCompat.getColor(this, R.color.text_dark));
+                      tvName.setTextSize(14f);
+                      tvName.setTypeface(null, Typeface.BOLD);
+                      infoCol.addView(tvName);
+
+                      TextView tvDur = new TextView(this);
+                      String durText;
+                      if (b.durationDays >= 3650) {
+                          durText = "Duration: Ongoing";
+                      } else if (b.isExpired()) {
+                          durText = "Course Completed (" + b.durationDays + " days finished)";
+                      } else {
+                          durText = "Duration: " + b.getRemainingDays() + " days left (of " + b.durationDays + "d)";
+                      }
+                      tvDur.setText(durText);
+                      tvDur.setTextColor(ContextCompat.getColor(this, R.color.text_light));
+                      tvDur.setTextSize(11f);
+                      infoCol.addView(tvDur);
+
+                      row.addView(infoCol);
+
+                      // Up Button
+                      Button btnUp = createSmallIconButton("▲", "#546E7A");
+                      btnUp.setEnabled(i > 0);
+                      btnUp.setAlpha(i > 0 ? 1.0f : 0.35f);
+                      btnUp.setOnClickListener(v -> {
+                          db.moveBottleOrder(currentEye, b.id, -1);
+                          refreshAllViews();
+                      });
+                      row.addView(btnUp);
+
+                      // Down Button
+                      Button btnDown = createSmallIconButton("▼", "#546E7A");
+                      btnDown.setEnabled(i < bottles.size() - 1);
+                      btnDown.setAlpha(i < bottles.size() - 1 ? 1.0f : 0.35f);
+                      btnDown.setOnClickListener(v -> {
+                          db.moveBottleOrder(currentEye, b.id, 1);
+                          refreshAllViews();
+                      });
+                      row.addView(btnDown);
+
+                      // Delete Button
+                      Button btnDel = createSmallIconButton("✕", "#C62828");
+                      btnDel.setOnClickListener(v -> {
+                          new AlertDialog.Builder(this)
+                                  .setTitle("Delete Drop?")
+                                  .setMessage("Remove '" + b.name + "' from " + currentEye + " EYE?")
+                                  .setPositiveButton("Delete", (d, w) -> {
+                                      db.deleteBottle(b.id, currentEye);
+                                      AlarmScheduler.rescheduleAll(this);
+                                      refreshAllViews();
+                                  })
+                                  .setNegativeButton("Cancel", null)
+                                  .show();
+                      });
+                      row.addView(btnDel);
+
+                      containerBottles.addView(row);
+                  }
+              }
+
+              private void renderTimeSlotsMatrix() {
+                  containerTimeSlots.removeAllViews();
+                  List<TimeSlot> slots = db.getTimeSlotsForEye(currentEye);
+                  List<Bottle> bottles = db.getBottlesForEye(currentEye);
+
+                  if (slots.isEmpty()) {
+                      TextView empty = new TextView(this);
+                      empty.setText("No time slots set for " + currentEye + " EYE yet.\nUse 'Generate Slots' or '+ Add Custom Single Time Slot' above.");
+                      empty.setTextColor(ContextCompat.getColor(this, R.color.text_light));
+                      empty.setTextSize(13f);
+                      empty.setPadding(8, 12, 8, 12);
+                      containerTimeSlots.addView(empty);
+                      return;
+                  }
+
+                  for (int i = 0; i < slots.size(); i++) {
+                      final TimeSlot slot = slots.get(i);
+                      char roundLetter = (char) ('a' + (i % 26));
+                      String roundTitle = "Round " + (i + 1) + " (" + roundLetter + ")";
+
+                      LinearLayout card = new LinearLayout(this);
+                      card.setOrientation(LinearLayout.VERTICAL);
+                      card.setPadding(16, 16, 16, 16);
+                      LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                              LinearLayout.LayoutParams.MATCH_PARENT,
+                              LinearLayout.LayoutParams.WRAP_CONTENT
+                      );
+                      cardLp.setMargins(0, 0, 0, 18);
+                      card.setLayoutParams(cardLp);
+
+                      GradientDrawable cardBg = new GradientDrawable();
+                      cardBg.setCornerRadius(16f);
+                      cardBg.setColor(ContextCompat.getColor(this, R.color.surface_subtle));
+                      cardBg.setStroke(2, ContextCompat.getColor(this, R.color.divider));
+                      card.setBackground(cardBg);
+
+                      // Top Header Row of Slot Card
+                      LinearLayout headerRow = new LinearLayout(this);
+                      headerRow.setOrientation(LinearLayout.HORIZONTAL);
+                      headerRow.setGravity(Gravity.CENTER_VERTICAL);
+
+                      // Round Title + Editable Time Button
+                      Button btnEditTime = new Button(this);
+                      btnEditTime.setText(roundTitle + " • " + slot.getFormattedTime() + " ✎");
+                      btnEditTime.setAllCaps(false);
+                      btnEditTime.setTextSize(13f);
+                      btnEditTime.setTypeface(null, Typeface.BOLD);
+                      btnEditTime.setTextColor(Color.WHITE);
+                      int eyeColor = "LEFT".equals(currentEye) ? Color.parseColor("#0288D1") : Color.parseColor("#2E7D32");
+                      btnEditTime.setBackgroundTintList(ColorStateList.valueOf(eyeColor));
+                      LinearLayout.LayoutParams timeBtnLp = new LinearLayout.LayoutParams(
+                              0,
+                              LinearLayout.LayoutParams.WRAP_CONTENT,
+                              1f
+                      );
+                      timeBtnLp.setMargins(0, 0, 8, 0);
+                      btnEditTime.setLayoutParams(timeBtnLp);
+                      btnEditTime.setOnClickListener(v -> {
+                          new TimePickerDialog(this, (view, hourOfDay, minute) -> {
+                              db.updateTimeSlot(slot.id, hourOfDay, minute);
+                              AlarmScheduler.scheduleSlotAlarm(this, slot.id);
+                              refreshAllViews();
+                              Toast.makeText(this, "Updated time to " + new TimeSlot(slot.id, currentEye, hourOfDay, minute).getFormattedTime(), Toast.LENGTH_SHORT).show();
+                          }, slot.hour, slot.minute, false).show();
+                      });
+                      headerRow.addView(btnEditTime);
+
+                      // Smart Delay Button for this Round
+                      Button btnDelay = createSmallIconButton("Delay", "#455A64");
+                      btnDelay.setOnClickListener(v -> showDelayDialogForSlot(slot));
+                      headerRow.addView(btnDelay);
+
+                      // Delete Slot Button
+                      Button btnDeleteSlot = createSmallIconButton("✕", "#C62828");
+                      btnDeleteSlot.setOnClickListener(v -> {
+                          new AlertDialog.Builder(this)
+                                  .setTitle("Delete " + roundTitle + "?")
+                                  .setMessage("Remove the " + slot.getFormattedTime() + " time slot?")
+                                  .setPositiveButton("Delete", (d, w) -> {
+                                      AlarmScheduler.cancelSlotAlarm(this, slot.id);
+                                      db.deleteTimeSlot(slot.id);
+                                      refreshAllViews();
+                                  })
+                                  .setNegativeButton("Cancel", null)
+                                  .show();
+                      });
+                      headerRow.addView(btnDeleteSlot);
+
+                      card.addView(headerRow);
+
+                      // Progress / Active Timer Subtitle
+                      int takenCount = db.getTakenDropCountForSlot(slot.id, currentEye);
+                      int enabledCount = db.getEnabledDropCountForSlot(slot.id, currentEye);
+                      ActiveTimerInfo timerInfo = db.getActiveTimer(slot.id);
+
+                      TextView tvSlotStatus = new TextView(this);
+                      tvSlotStatus.setTextSize(12f);
+                      tvSlotStatus.setPadding(4, 6, 4, 8);
+                      if (enabledCount == 0) {
+                          tvSlotStatus.setText("No drops checked for this round");
+                          tvSlotStatus.setTextColor(ContextCompat.getColor(this, R.color.text_light));
+                      } else if (takenCount >= enabledCount) {
+                          tvSlotStatus.setText("✓ Round Complete Today (" + takenCount + "/" + enabledCount + " drops taken)");
+                          tvSlotStatus.setTextColor(Color.parseColor("#2E7D32"));
+                          tvSlotStatus.setTypeface(null, Typeface.BOLD);
+                      } else if (timerInfo != null && timerInfo.nextTriggerMillis > System.currentTimeMillis()) {
+                          long remSec = (timerInfo.nextTriggerMillis - System.currentTimeMillis()) / 1000L;
+                          long m = remSec / 60;
+                          long s = remSec % 60;
+                          tvSlotStatus.setText(String.format(Locale.getDefault(),
+                                  "⏳ %s Timer active: Next drop rings in %02d:%02d (%d/%d taken)",
+                                  timerInfo.timerType, m, s, takenCount, enabledCount));
+                          tvSlotStatus.setTextColor(Color.parseColor("#00897B"));
+                          tvSlotStatus.setTypeface(null, Typeface.BOLD);
+                      } else {
+                          tvSlotStatus.setText("Today's progress: " + takenCount + " of " + enabledCount + " drops taken");
+                          tvSlotStatus.setTextColor(ContextCompat.getColor(this, R.color.text_light));
+                      }
+                      card.addView(tvSlotStatus);
+
+                      // Matrix of Drops for this Slot
+                      if (bottles.isEmpty()) {
+                          TextView tvNoBottles = new TextView(this);
+                          tvNoBottles.setText("Add drop bottles in Section 1 above to assign them to this round.");
+                          tvNoBottles.setTextSize(12f);
+                          tvNoBottles.setTextColor(ContextCompat.getColor(this, R.color.text_light));
+                          card.addView(tvNoBottles);
+                      } else {
+                          List<SlotDropItem> slotItems = db.getDropsForSlot(slot.id, currentEye);
+                          for (final SlotDropItem item : slotItems) {
+                              LinearLayout dropRow = new LinearLayout(this);
+                              dropRow.setOrientation(LinearLayout.HORIZONTAL);
+                              dropRow.setGravity(Gravity.CENTER_VERTICAL);
+                              dropRow.setPadding(8, 6, 8, 6);
+                              LinearLayout.LayoutParams dropRowLp = new LinearLayout.LayoutParams(
+                                      LinearLayout.LayoutParams.MATCH_PARENT,
+                                      LinearLayout.LayoutParams.WRAP_CONTENT
+                              );
+                              dropRowLp.setMargins(0, 3, 0, 3);
+                              dropRow.setLayoutParams(dropRowLp);
+                              dropRow.setBackgroundColor(ContextCompat.getColor(this, R.color.card_bg));
+
+                              // Checkbox to enable/disable this bottle in this specific round (1,2,3,4 vs 1,3,4)
+                              CheckBox cbEnable = new CheckBox(this);
+                              cbEnable.setChecked(item.enabled);
+                              cbEnable.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                                  db.setSlotDropEnabled(slot.id, item.bottle.id, isChecked);
+                                  AlarmScheduler.scheduleSlotAlarm(this, slot.id);
+                                  refreshAllViews();
+                              });
+                              dropRow.addView(cbEnable);
+
+                              // Color pill
+                              TextView pill = new TextView(this);
+                              pill.setText(item.bottle.capColor);
+                              pill.setTextSize(10f);
+                              pill.setTypeface(null, Typeface.BOLD);
+                              pill.setPadding(12, 4, 12, 4);
+                              pill.setTextColor(getContrastTextColor(item.bottle.capColor));
+                              GradientDrawable pillBg = new GradientDrawable();
+                              pillBg.setCornerRadius(10f);
+                              pillBg.setColor(getCapColorInt(item.bottle.capColor));
+                              pillBg.setStroke(1, Color.parseColor("#55000000"));
+                              pill.setBackground(pillBg);
+                              dropRow.addView(pill);
+
+                              // Bottle name & number
+                              TextView tvDropTitle = new TextView(this);
+                              tvDropTitle.setText("#" + item.bottle.seqOrder + " " + item.bottle.name);
+                              tvDropTitle.setTextSize(13f);
+                              tvDropTitle.setPadding(12, 0, 8, 0);
+                              LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                                      0,
+                                      LinearLayout.LayoutParams.WRAP_CONTENT,
+                                      1f
+                              );
+                              tvDropTitle.setLayoutParams(titleLp);
+
+                              if (!item.enabled) {
+                                  tvDropTitle.setText("#" + item.bottle.seqOrder + " " + item.bottle.name + " (Skipped)");
+                                  tvDropTitle.setTextColor(ContextCompat.getColor(this, R.color.text_light));
+                                  pill.setAlpha(0.4f);
+                              } else {
+                                  tvDropTitle.setTextColor(ContextCompat.getColor(this, R.color.text_dark));
+                                  tvDropTitle.setTypeface(null, Typeface.BOLD);
+                                  pill.setAlpha(1.0f);
+                              }
+                              dropRow.addView(tvDropTitle);
+
+                              // Action button for today (Take / Taken)
+                              if (item.enabled && !item.bottle.isExpired()) {
+                                  Button btnTake = new Button(this);
+                                  btnTake.setAllCaps(false);
+                                  btnTake.setTextSize(11f);
+                                  LinearLayout.LayoutParams takeLp = new LinearLayout.LayoutParams(
+                                          LinearLayout.LayoutParams.WRAP_CONTENT,
+                                          96
+                                  );
+                                  btnTake.setLayoutParams(takeLp);
+
+                                  if (item.takenToday) {
+                                      btnTake.setText("✓ " + item.takenTime);
+                                      btnTake.setTextColor(Color.WHITE);
+                                      btnTake.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#2E7D32")));
+                                      btnTake.setOnClickListener(v -> {
+                                          // Tap again only if user wants to reset status for today
+                                          db.markSlotDropTaken(slot.id, item.bottle.id, false);
+                                          AlarmScheduler.scheduleSlotAlarm(this, slot.id);
+                                          refreshAllViews();
+                                      });
+                                  } else {
+                                      btnTake.setText("Take");
+                                      btnTake.setTextColor(Color.WHITE);
+                                      btnTake.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#0288D1")));
+                                      btnTake.setOnClickListener(v -> {
+                                          stopRingingService();
+                                          NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                                          if (nm != null) nm.cancel((int) slot.id);
+                                          NotificationActionReceiver.handleMarkDropTaken(this, db, slot, item.bottle.id);
+                                          refreshAllViews();
+                                      });
+                                  }
+                                  dropRow.addView(btnTake);
+                              }
+
+                              card.addView(dropRow);
+                          }
                       }
 
-                      Toast.makeText(context, "5-Minute timer set for next eye drop!", Toast.LENGTH_SHORT).show();
+                      containerTimeSlots.addView(card);
+                  }
+              }
+
+              private void showDelayDialogForSlot(final TimeSlot slot) {
+                  final String[] options = {"Delay by 5 minutes", "Delay by 15 minutes", "Delay by 30 minutes", "Delay by 1 hour", "Clear active timer"};
+                  final int[] mins = {5, 15, 30, 60, 0};
+
+                  new AlertDialog.Builder(this)
+                          .setTitle("Delay / Snooze Round (" + slot.getFormattedTime() + ")")
+                          .setItems(options, (dialog, which) -> {
+                              stopRingingService();
+                              NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                              if (nm != null) nm.cancel((int) slot.id);
+
+                              if (mins[which] == 0) {
+                                  db.clearActiveTimer(slot.id);
+                                  AlarmScheduler.scheduleSlotAlarm(this, slot.id);
+                                  Toast.makeText(this, "Timer cleared", Toast.LENGTH_SHORT).show();
+                              } else {
+                                  NotificationActionReceiver.handleDelaySlot(this, db, slot, mins[which]);
+                              }
+                              refreshAllViews();
+                          })
+                          .show();
+              }
+
+              private void updateActiveBanner() {
+                  // Priority 1: Is an alarm ringing right now?
+                  if (AlarmSoundService.isRinging && AlarmSoundService.activeSlotId != -1) {
+                      final TimeSlot ringingSlot = db.getTimeSlotById(AlarmSoundService.activeSlotId);
+                      final SlotDropItem nextDrop = db.getNextUntakenDropForSlot(AlarmSoundService.activeSlotId);
+                      if (ringingSlot != null && nextDrop != null) {
+                          bannerActiveStatus.setVisibility(View.VISIBLE);
+                          bannerActiveStatus.setBackgroundColor(ContextCompat.getColor(this, R.color.alarm_banner_bg));
+                          String roundLabel = db.getSlotLabel(ringingSlot.id, ringingSlot.eye);
+                          tvBannerTitle.setText("⏰ ALARM RINGING: " + ringingSlot.eye + " EYE • " + roundLabel);
+                          tvBannerSubtitle.setText("Give Drop #" + nextDrop.bottle.seqOrder + ": " + nextDrop.bottle.name + " (" + nextDrop.bottle.capColor + " Cap)");
+
+                          btnBannerMarkTaken.setOnClickListener(v -> {
+                              stopRingingService();
+                              NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                              if (nm != null) nm.cancel((int) ringingSlot.id);
+                              NotificationActionReceiver.handleMarkDropTaken(this, db, ringingSlot, nextDrop.bottle.id);
+                              refreshAllViews();
+                          });
+                          btnBannerDelay5.setOnClickListener(v -> {
+                              stopRingingService();
+                              NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                              if (nm != null) nm.cancel((int) ringingSlot.id);
+                              NotificationActionReceiver.handleDelaySlot(this, db, ringingSlot, 5);
+                              refreshAllViews();
+                          });
+                          btnBannerDelay15.setOnClickListener(v -> {
+                              stopRingingService();
+                              NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                              if (nm != null) nm.cancel((int) ringingSlot.id);
+                              NotificationActionReceiver.handleDelaySlot(this, db, ringingSlot, 15);
+                              refreshAllViews();
+                          });
+                          return;
+                      }
+                  }
+
+                  // Priority 2: Is there an active spacing / delay countdown timer running?
+                  List<ActiveTimerInfo> timers = db.getAllActiveTimers();
+                  long now = System.currentTimeMillis();
+                  for (final ActiveTimerInfo t : timers) {
+                      if (t.nextTriggerMillis > now) {
+                          final TimeSlot slot = db.getTimeSlotById(t.slotId);
+                          final SlotDropItem nextDrop = db.getNextUntakenDropForSlot(t.slotId);
+                          if (slot != null && nextDrop != null) {
+                              long remSec = (t.nextTriggerMillis - now) / 1000L;
+                              long m = remSec / 60;
+                              long s = remSec % 60;
+
+                              bannerActiveStatus.setVisibility(View.VISIBLE);
+                              bannerActiveStatus.setBackgroundColor(ContextCompat.getColor(this, R.color.timer_banner_bg));
+                              tvBannerTitle.setText(String.format(Locale.getDefault(),
+                                      "⏳ NEXT DROP IN %02d:%02d (%s EYE)", m, s, slot.eye));
+                              tvBannerSubtitle.setText("Up Next: Drop #" + nextDrop.bottle.seqOrder + " " + nextDrop.bottle.name + " (" + nextDrop.bottle.capColor + " Cap)");
+
+                              btnBannerMarkTaken.setOnClickListener(v -> {
+                                  NotificationActionReceiver.handleMarkDropTaken(this, db, slot, nextDrop.bottle.id);
+                                  refreshAllViews();
+                              });
+                              btnBannerDelay5.setOnClickListener(v -> {
+                                  NotificationActionReceiver.handleDelaySlot(this, db, slot, 5);
+                                  refreshAllViews();
+                              });
+                              btnBannerDelay15.setOnClickListener(v -> {
+                                  NotificationActionReceiver.handleDelaySlot(this, db, slot, 15);
+                                  refreshAllViews();
+                              });
+                              return;
+                          }
+                      } else {
+                          db.clearActiveTimer(t.slotId);
+                      }
+                  }
+
+                  bannerActiveStatus.setVisibility(View.GONE);
+              }
+
+              private void stopRingingService() {
+                  Intent stopSound = new Intent(this, AlarmSoundService.class);
+                  stopSound.setAction("STOP_ALARM");
+                  startService(stopSound);
+              }
+
+              private Button createSmallIconButton(String text, String bgHex) {
+                  Button b = new Button(this);
+                  b.setText(text);
+                  b.setAllCaps(false);
+                  b.setTextSize(11f);
+                  b.setTextColor(Color.WHITE);
+                  b.setPadding(8, 0, 8, 0);
+                  b.setMinimumWidth(0);
+                  b.setMinWidth(0);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.WRAP_CONTENT,
+                          88
+                  );
+                  lp.setMargins(6, 0, 0, 0);
+                  b.setLayoutParams(lp);
+                  b.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(bgHex)));
+                  return b;
+              }
+
+              private int getCapColorInt(String colorName) {
+                  if (colorName == null) return Color.LTGRAY;
+                  switch (colorName) {
+                      case "Pink": return Color.parseColor("#F48FB1");
+                      case "Tan": return Color.parseColor("#D7CCC8");
+                      case "White": return Color.parseColor("#FFFFFF");
+                      case "Yellow": return Color.parseColor("#FFF59D");
+                      case "Green": return Color.parseColor("#81C784");
+                      case "Blue": return Color.parseColor("#64B5F6");
+                      case "Red": return Color.parseColor("#E57373");
+                      case "Purple": return Color.parseColor("#BA68C8");
+                      case "Orange": return Color.parseColor("#FFB74D");
+                      case "Grey": return Color.parseColor("#B0BEC5");
+                      default: return Color.LTGRAY;
+                  }
+              }
+
+              private int getContrastTextColor(String colorName) {
+                  if ("Purple".equals(colorName) || "Red".equals(colorName)) {
+                      return Color.WHITE;
+                  }
+                  return Color.parseColor("#1C252C");
+              }
+
+              private void requestNotificationPermissionIfNeeded() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                              != PackageManager.PERMISSION_GRANTED) {
+                          ActivityCompat.requestPermissions(this,
+                                  new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+                      }
                   }
               }
           }
           EOF
 
-          echo "=== 9. Generating Manifest with Sound Service & Logo ==="
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-              <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-              <uses-permission android:name="android.permission.VIBRATE" />
-              <uses-permission android:name="android.permission.WAKE_LOCK" />
-
-              <application
-                  android:allowBackup="true"
-                  android:icon="@drawable/ic_app_icon"
-                  android:label="Eye Drop Schedule"
-                  android:supportsRtl="true"
-                  android:theme="@style/Theme.EyeDropReminder">
-
-                  <activity
-                      android:name="com.example.eyedropreminder.MainActivity"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-
-                  <activity
-                      android:name="com.example.eyedropreminder.AddReminderActivity"
-                      android:exported="false" />
-
-                  <service
-                      android:name="com.example.eyedropreminder.AlarmSoundService"
-                      android:enabled="true"
-                      android:exported="false" />
-
-                  <receiver
-                      android:name="com.example.eyedropreminder.AlarmReceiver"
-                      android:enabled="true"
-                      android:exported="false" />
-
-                  <receiver
-                      android:name="com.example.eyedropreminder.NotificationActionReceiver"
-                      android:enabled="true"
-                      android:exported="false" />
-
-                  <receiver
-                      android:name="com.example.eyedropreminder.BootReceiver"
-                      android:enabled="true"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.BOOT_COMPLETED" />
-                      </intent-filter>
-                  </receiver>
-              </application>
-          </manifest>
-          EOF
-
-          echo "=== 10. Generating Universal Gradle Config ==="
-          cat << 'EOF' > app/build.gradle
-          plugins {
-              id 'com.android.application'
-          }
-          android {
-              namespace 'com.example.eyedropreminder'
-              compileSdk 34
-              defaultConfig {
-                  applicationId "com.example.eyedropreminder"
-                  minSdk 24
-                  targetSdk 33
-                  versionCode 5
-                  versionName "2.1"
-              }
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-          }
-          dependencies {
-              implementation 'androidx.appcompat:appcompat:1.6.1'
-              implementation 'com.google.android.material:material:1.11.0'
-              implementation 'androidx.recyclerview:recyclerview:1.3.2'
-              implementation 'androidx.cardview:cardview:1.0.0'
-          }
-          EOF
-
-          # Remove any layout files that may have been placed in drawable
-          rm -f app/src/main/res/drawable/activity_*.xml
-          rm -f app/src/main/res/drawable/item_*.xml
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.5'
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug --stacktrace
+        run: gradle assembleDebug --stacktrace
 
-      - name: Upload APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: EyeDropReminder-APK
