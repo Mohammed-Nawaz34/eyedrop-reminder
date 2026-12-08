@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -e
 
-echo "=== Configuring Project, Manifest, and Build Settings (Step 3) ==="
+echo "=== Configuring Project, Manifest, and Auto Dark/Light Styles ==="
 
-# 1. Root settings.gradle (Single source of truth for repositories)
+# 1. Root settings.gradle
 cat << 'EOF' > settings.gradle
 pluginManagement {
     repositories {
@@ -23,7 +23,7 @@ rootProject.name = "EyeDropReminder"
 include ':app'
 EOF
 
-# 2. Root build.gradle (Clean buildscript without redundant allprojects block)
+# 2. Root build.gradle
 cat << 'EOF' > build.gradle
 buildscript {
     repositories {
@@ -77,7 +77,29 @@ dependencies {
 }
 EOF
 
-# 4. AndroidManifest.xml
+# 4. Create Day/Night Styles for Native Dark & Light Dialogs & Pickers
+mkdir -p app/src/main/res/values
+cat << 'EOF' > app/src/main/res/values/styles.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light Mode Base Theme -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:forceDarkAllowed">true</item>
+    </style>
+</resources>
+EOF
+
+mkdir -p app/src/main/res/values-night
+cat << 'EOF' > app/src/main/res/values-night/styles.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark Mode Base Theme: dark background, white text on pickers & dialogs -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+    </style>
+</resources>
+EOF
+
+# 5. AndroidManifest.xml referencing @style/AppTheme
 mkdir -p app/src/main
 cat << 'EOF' > app/src/main/AndroidManifest.xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -100,7 +122,7 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
         android:label="Eye Drop Reminder"
         android:roundIcon="@android:drawable/ic_popup_reminder"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/AppTheme">
 
         <activity
             android:name=".MainActivity"
@@ -140,4 +162,4 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
 </manifest>
 EOF
 
-echo "Project configuration and AndroidManifest.xml successfully created."
+echo "Project configuration with full Dark/Light support created successfully."
