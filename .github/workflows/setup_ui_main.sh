@@ -24,6 +24,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -49,7 +50,7 @@ public class MainActivity extends AppCompatActivity {
     private DatabaseHelper db;
     private String currentEye = "LEFT"; // "LEFT" or "RIGHT"
     private String selectedDateYmd = DateUtils.getTodayYmd();
-    private boolean isScheduleView = true; // true = Schedule, false = Medication Dashboard
+    private boolean isScheduleView = true;
 
     // Header & Tabs
     private LinearLayout headerBar;
@@ -76,6 +77,17 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout containerMedications;
 
     private final String[] CAP_COLORS = {"Pink", "Tan", "White", "Yellow", "Green", "Blue", "Red", "Purple", "Orange", "Grey"};
+    private final String[] FREQUENCY_OPTIONS = {
+            "6 times a day (e.g. Every 2 hours)",
+            "2 times a day (Morning & Night)",
+            "1 time a day (Morning)",
+            "3 times a day (Every 4-6 hours)",
+            "4 times a day (Every 3-4 hours)",
+            "5 times a day",
+            "8 times a day",
+            "Custom Times (Manual)"
+    };
+    private final int[] FREQUENCY_COUNTS = {6, 2, 1, 3, 4, 5, 8, 0};
 
     private final Handler tickHandler = new Handler(Looper.getMainLooper());
     private final Runnable tickRunnable = new Runnable() {
@@ -299,7 +311,7 @@ public class MainActivity extends AppCompatActivity {
             cardBg.setStroke(2, ContextCompat.getColor(this, R.color.divider));
             card.setBackground(cardBg);
 
-            // Row 1: Time Badge + Status Badge
+            // Row 1: Time + Status Badge
             LinearLayout topRow = new LinearLayout(this);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
             topRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -375,14 +387,14 @@ public class MainActivity extends AppCompatActivity {
 
             card.addView(medRow);
 
-            // Row 3: Big Action Buttons (✓ MARK TAKEN | ✕ SKIP)
+            // Row 3: Action Buttons
             LinearLayout actionRow = new LinearLayout(this);
             actionRow.setOrientation(LinearLayout.HORIZONTAL);
             actionRow.setPadding(0, 6, 0, 0);
 
             Button btnTake = new Button(this);
             btnTake.setText("✓ MARK TAKEN");
-            btnTake.setTextSize(14spToFloat());
+            btnTake.setTextSize(14f);
             btnTake.setTypeface(null, Typeface.BOLD);
             btnTake.setTextColor(Color.WHITE);
             LinearLayout.LayoutParams takeLp = new LinearLayout.LayoutParams(0, 130, 1.2f);
@@ -391,7 +403,7 @@ public class MainActivity extends AppCompatActivity {
 
             Button btnSkip = new Button(this);
             btnSkip.setText("✕ SKIP");
-            btnSkip.setTextSize(14spToFloat());
+            btnSkip.setTextSize(14f);
             btnSkip.setTypeface(null, Typeface.BOLD);
             btnSkip.setTextColor(Color.WHITE);
             LinearLayout.LayoutParams skipLp = new LinearLayout.LayoutParams(0, 130, 0.9f);
@@ -522,7 +534,6 @@ public class MainActivity extends AppCompatActivity {
             tvName.setLayoutParams(nameLp);
             topRow.addView(tvName);
 
-            // Clean single Delete Button (No Up/Down arrows)
             Button btnDel = new Button(this);
             btnDel.setText("✕ Remove");
             btnDel.setTextSize(12f);
@@ -613,7 +624,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // --- ADD MEDICATION DIALOG (Standard & Tapering Modes) ---
+    // --- ADD MEDICATION DIALOG (With Frequency / Times per Day Selector) ---
     private void showAddMedicationDialog() {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Add Prescribed Eye Drop (" + currentEye + " EYE)");
@@ -630,7 +641,7 @@ public class MainActivity extends AppCompatActivity {
         form.addView(lblName);
 
         final EditText etName = new EditText(this);
-        etName.setHint("e.g. AQUUM PF or ACCUNAC");
+        etName.setHint("e.g. AQUUM PF, ACCUNAC, MAXIM");
         form.addView(etName);
 
         // 2. Cap Color
@@ -657,6 +668,7 @@ public class MainActivity extends AppCompatActivity {
         final LinearLayout layoutStandard = new LinearLayout(this);
         layoutStandard.setOrientation(LinearLayout.VERTICAL);
 
+        // Start Date
         TextView lblStart = new TextView(this);
         lblStart.setText("Start Date (DD-MM-YYYY):");
         lblStart.setTypeface(null, Typeface.BOLD);
@@ -675,6 +687,7 @@ public class MainActivity extends AppCompatActivity {
         });
         layoutStandard.addView(btnStartDate);
 
+        // Duration / End Date
         TextView lblDur = new TextView(this);
         lblDur.setText("Duration / End Date:");
         lblDur.setTypeface(null, Typeface.BOLD);
@@ -721,47 +734,126 @@ public class MainActivity extends AppCompatActivity {
         });
         layoutStandard.addView(btnEndDate);
 
-        // Daily Reminder Times for Standard Drop
+        // --- FREQUENCY / TIMES PER DAY SELECTOR ---
+        TextView lblFreq = new TextView(this);
+        lblFreq.setText("How Many Times a Day (Frequency):");
+        lblFreq.setTypeface(null, Typeface.BOLD);
+        lblFreq.setPadding(0, 12, 0, 0);
+        layoutStandard.addView(lblFreq);
+
+        final Spinner spFreq = new Spinner(this);
+        ArrayAdapter<String> freqAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, FREQUENCY_OPTIONS);
+        freqAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spFreq.setAdapter(freqAdapter);
+        layoutStandard.addView(spFreq);
+
+        // First Dose Time Picker (Defaults to 09:00 AM)
+        final int[] startHourMinute = {9, 0};
+        final Button btnFirstDoseTime = new Button(this);
+        btnFirstDoseTime.setText("First Dose Time: " + DateUtils.format12Hour(String.format(Locale.US, "%02d:%02d", startHourMinute[0], startHourMinute[1])));
+
+        final List<String> standardTimes = new ArrayList<>();
+        final LinearLayout containerTimeChips = new LinearLayout(this);
+        containerTimeChips.setOrientation(LinearLayout.VERTICAL);
+        containerTimeChips.setPadding(0, 6, 0, 6);
+
+        Runnable regenerateTimes = () -> {
+            int selectedIdx = spFreq.getSelectedItemPosition();
+            int count = FREQUENCY_COUNTS[selectedIdx];
+            standardTimes.clear();
+
+            int baseMins = startHourMinute[0] * 60 + startHourMinute[1];
+
+            if (count == 6) {
+                // 6x daily: every 2 hours (e.g. 9:00, 11:00, 13:00, 15:00, 17:00, 19:00)
+                for (int i = 0; i < 6; i++) {
+                    int m = (baseMins + i * 120) % 1440;
+                    standardTimes.add(String.format(Locale.US, "%02d:%02d", m / 60, m % 60));
+                }
+            } else if (count == 2) {
+                // 2x daily: Morning & Night (12 hours apart e.g. 9:05 AM and 9:05 PM)
+                standardTimes.add(String.format(Locale.US, "%02d:%02d", startHourMinute[0], startHourMinute[1]));
+                int nightMins = (baseMins + 720) % 1440;
+                standardTimes.add(String.format(Locale.US, "%02d:%02d", nightMins / 60, nightMins % 60));
+            } else if (count == 1) {
+                // 1x daily: Morning only
+                standardTimes.add(String.format(Locale.US, "%02d:%02d", startHourMinute[0], startHourMinute[1]));
+            } else if (count == 3) {
+                // 3x daily: every 4 hours (e.g. 9:00 AM, 1:00 PM, 5:00 PM)
+                for (int i = 0; i < 3; i++) {
+                    int m = (baseMins + i * 240) % 1440;
+                    standardTimes.add(String.format(Locale.US, "%02d:%02d", m / 60, m % 60));
+                }
+            } else if (count == 4) {
+                // 4x daily: every 3 hours (e.g. 9:00 AM, 12:00 PM, 3:00 PM, 6:00 PM)
+                for (int i = 0; i < 4; i++) {
+                    int m = (baseMins + i * 180) % 1440;
+                    standardTimes.add(String.format(Locale.US, "%02d:%02d", m / 60, m % 60));
+                }
+            } else if (count == 5) {
+                // 5x daily: every 2.5 hours
+                for (int i = 0; i < 5; i++) {
+                    int m = (baseMins + i * 150) % 1440;
+                    standardTimes.add(String.format(Locale.US, "%02d:%02d", m / 60, m % 60));
+                }
+            } else if (count == 8) {
+                for (int i = 0; i < 8; i++) {
+                    int m = (baseMins + i * 90) % 1440;
+                    standardTimes.add(String.format(Locale.US, "%02d:%02d", m / 60, m % 60));
+                }
+            }
+            Collections.sort(standardTimes);
+            renderTimeChips(containerTimeChips, standardTimes);
+        };
+
+        btnFirstDoseTime.setOnClickListener(v -> {
+            new TimePickerDialog(this, (view, hourOfDay, minute) -> {
+                startHourMinute[0] = hourOfDay;
+                startHourMinute[1] = minute;
+                btnFirstDoseTime.setText("First Dose Time: " + DateUtils.format12Hour(String.format(Locale.US, "%02d:%02d", hourOfDay, minute)));
+                regenerateTimes.run();
+            }, startHourMinute[0], startHourMinute[1], false).show();
+        });
+        layoutStandard.addView(btnFirstDoseTime);
+
+        spFreq.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                regenerateTimes.run();
+            }
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+
+        // Times List Title + Chips Container
         TextView lblTimes = new TextView(this);
-        lblTimes.setText("Daily Reminder Times:");
+        lblTimes.setText("Scheduled Daily Times (Tap any time to edit):");
         lblTimes.setTypeface(null, Typeface.BOLD);
         lblTimes.setPadding(0, 10, 0, 0);
         layoutStandard.addView(lblTimes);
-
-        final List<String> standardTimes = new ArrayList<>();
-        // Default 6 times (9:00, 11:00, 13:00, 15:00, 17:00, 19:00)
-        standardTimes.add("09:00");
-        standardTimes.add("11:00");
-        standardTimes.add("13:00");
-        standardTimes.add("15:00");
-        standardTimes.add("17:00");
-        standardTimes.add("19:00");
-
-        final TextView tvStandardTimesPreview = new TextView(this);
-        updateTimesPreviewText(tvStandardTimesPreview, standardTimes);
-        layoutStandard.addView(tvStandardTimesPreview);
+        layoutStandard.addView(containerTimeChips);
 
         LinearLayout timesActionRow = new LinearLayout(this);
         timesActionRow.setOrientation(LinearLayout.HORIZONTAL);
 
         Button btnAddExactTime = new Button(this);
-        btnAddExactTime.setText("+ Add Time");
+        btnAddExactTime.setText("+ Add Single Time");
         btnAddExactTime.setOnClickListener(v -> {
             new TimePickerDialog(this, (view, hourOfDay, minute) -> {
                 String t = String.format(Locale.US, "%02d:%02d", hourOfDay, minute);
                 if (!standardTimes.contains(t)) {
                     standardTimes.add(t);
                     Collections.sort(standardTimes);
-                    updateTimesPreviewText(tvStandardTimesPreview, standardTimes);
+                    renderTimeChips(containerTimeChips, standardTimes);
                 }
             }, 9, 0, false).show();
         });
 
         Button btnClearTimes = new Button(this);
-        btnClearTimes.setText("Clear Times");
+        btnClearTimes.setText("Clear All");
         btnClearTimes.setOnClickListener(v -> {
             standardTimes.clear();
-            updateTimesPreviewText(tvStandardTimesPreview, standardTimes);
+            renderTimeChips(containerTimeChips, standardTimes);
         });
 
         timesActionRow.addView(btnAddExactTime);
@@ -816,6 +908,8 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        regenerateTimes.run();
+
         scroll.addView(form);
         builder.setView(scroll);
 
@@ -847,6 +941,65 @@ public class MainActivity extends AppCompatActivity {
 
         builder.setNegativeButton("Cancel", null);
         builder.show();
+    }
+
+    private void renderTimeChips(LinearLayout container, List<String> times) {
+        container.removeAllViews();
+        if (times.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("No times selected. Tap '+ Add Single Time'.");
+            empty.setTextColor(ContextCompat.getColor(this, R.color.text_light));
+            empty.setPadding(0, 4, 0, 4);
+            container.addView(empty);
+            return;
+        }
+
+        for (int i = 0; i < times.size(); i++) {
+            final int idx = i;
+            final String time24h = times.get(i);
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, 2, 0, 2);
+
+            Button btnTimeChip = new Button(this);
+            btnTimeChip.setText("⏰ Dose #" + (i + 1) + ": " + DateUtils.format12Hour(time24h) + " ✎");
+            btnTimeChip.setTextSize(12f);
+            btnTimeChip.setAllCaps(false);
+            btnTimeChip.setTextColor(Color.WHITE);
+            btnTimeChip.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#455A64")));
+            LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(0, 100, 1f);
+            chipLp.setMargins(0, 2, 6, 2);
+            btnTimeChip.setLayoutParams(chipLp);
+
+            btnTimeChip.setOnClickListener(v -> {
+                int curMins = DateUtils.hhmmToMinutes(time24h);
+                new TimePickerDialog(this, (view, hourOfDay, minute) -> {
+                    String newT = String.format(Locale.US, "%02d:%02d", hourOfDay, minute);
+                    times.set(idx, newT);
+                    Collections.sort(times);
+                    renderTimeChips(container, times);
+                }, curMins / 60, curMins % 60, false).show();
+            });
+
+            Button btnRemoveTime = new Button(this);
+            btnRemoveTime.setText("✕");
+            btnRemoveTime.setTextSize(12f);
+            btnRemoveTime.setTextColor(Color.WHITE);
+            btnRemoveTime.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#C62828")));
+            LinearLayout.LayoutParams remLp = new LinearLayout.LayoutParams(110, 100);
+            btnRemoveTime.setLayoutParams(remLp);
+
+            btnRemoveTime.setOnClickListener(v -> {
+                times.remove(idx);
+                renderTimeChips(container, times);
+            });
+
+            row.addView(btnTimeChip);
+            row.addView(btnRemoveTime);
+            container.addView(row);
+        }
     }
 
     private void buildStandard7DayTaperingPhases(String startYmd, List<MedPhase> phases) {
@@ -881,20 +1034,6 @@ public class MainActivity extends AppCompatActivity {
         curStart = DateUtils.addDaysYmd(curEnd, 1);
         curEnd = DateUtils.addDaysYmd(curStart, 6);
         phases.add(new MedPhase(0, 0, 6, curStart, curEnd, "09:15"));
-    }
-
-    private void updateTimesPreviewText(TextView tv, List<String> times) {
-        if (times.isEmpty()) {
-            tv.setText("No times added yet. Tap '+ Add Time'.");
-            return;
-        }
-        StringBuilder sb = new StringBuilder("Scheduled (" + times.size() + "x/day): ");
-        for (int i = 0; i < times.size(); i++) {
-            if (i > 0) sb.append(" • ");
-            sb.append(DateUtils.format12Hour(times.get(i)));
-        }
-        tv.setText(sb.toString());
-        tv.setPadding(0, 6, 0, 6);
     }
 
     private void updateTaperingPreviewText(TextView tv, List<MedPhase> phases) {
@@ -955,14 +1094,6 @@ public class MainActivity extends AppCompatActivity {
         Intent stopSound = new Intent(this, AlarmSoundService.class);
         stopSound.setAction("STOP_ALARM");
         startService(stopSound);
-    }
-
-    private float spToFloat() {
-        return 14f;
-    }
-
-    private float 14spToFloat() {
-        return 14f;
     }
 
     private int getCapColorInt(String colorName) {
