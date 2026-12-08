@@ -21,25 +21,31 @@ jobs:
 
       - name: Execute Modular Setup Scripts
         run: |
-          # Automatically find scripts wherever they were saved in the repository
           S1=$(find . -name "setup_project.sh" | head -n 1)
           S2=$(find . -name "setup_data_and_alarms.sh" | head -n 1)
           S3=$(find . -name "setup_ui_main.sh" | head -n 1)
 
           if [ -z "$S1" ] || [ -z "$S2" ] || [ -z "$S3" ]; then
-            echo "ERROR: One or more setup scripts could not be found. Listing repository contents:"
-            ls -laR
+            echo "ERROR: One or more setup scripts could not be found."
             exit 1
           fi
 
-          echo "Found scripts at: $S1, $S2, $S3"
           chmod +x "$S1" "$S2" "$S3"
           bash "$S1"
           bash "$S2"
           bash "$S3"
 
-          # Safety formatting fix
-          sed -i 's/14spToFloat/spToFloat/g' app/src/main/java/com/example/eyedropreminder/MainActivity.java
+          # Fix duplicate helper method
+          python3 -c "
+          import re
+          p = 'app/src/main/java/com/example/eyedropreminder/MainActivity.java'
+          with open(p, 'r') as f:
+              s = f.read()
+          s = re.sub(r'14spToFloat\(\)', '14f', s)
+          s = re.sub(r'private float 14spToFloat\(\)\s*\{[^}]*\}', '', s)
+          with open(p, 'w') as f:
+              f.write(s)
+          "
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
