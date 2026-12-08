@@ -3,7 +3,7 @@ set -e
 
 echo "=== Configuring Project, Manifest, and Build Settings (Step 3) ==="
 
-# 1. Root settings.gradle
+# 1. Root settings.gradle (Single source of truth for repositories)
 cat << 'EOF' > settings.gradle
 pluginManagement {
     repositories {
@@ -23,7 +23,7 @@ rootProject.name = "EyeDropReminder"
 include ':app'
 EOF
 
-# 2. Root build.gradle
+# 2. Root build.gradle (Clean buildscript without redundant allprojects block)
 cat << 'EOF' > build.gradle
 buildscript {
     repositories {
@@ -32,13 +32,6 @@ buildscript {
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:8.2.2'
-    }
-}
-
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
     }
 }
 EOF
@@ -60,7 +53,6 @@ android {
         targetSdk 34
         versionCode 1
         versionName "1.0"
-        testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -81,7 +73,7 @@ android {
 }
 
 dependencies {
-    // Zero third-party dependencies: 100% stable offline compilation
+    // 100% native Android framework - zero external dependencies
 }
 EOF
 
@@ -92,7 +84,7 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.example.eyedropreminder">
 
-    <!-- Essential Alarm & Foreground Permissions -->
+    <!-- Permissions for Bulletproof Alarms & Notifications -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
