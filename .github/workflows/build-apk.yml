@@ -35,16 +35,23 @@ jobs:
           bash "$S2"
           bash "$S3"
 
-          # Fix duplicate helper method
+          # Fix Java syntax error cleanly
           python3 -c "
           import re
           p = 'app/src/main/java/com/example/eyedropreminder/MainActivity.java'
           with open(p, 'r') as f:
-              s = f.read()
-          s = re.sub(r'14spToFloat\(\)', '14f', s)
-          s = re.sub(r'private float 14spToFloat\(\)\s*\{[^}]*\}', '', s)
+              content = f.read()
+
+          # Replace method calls with direct 14f float literal
+          content = content.replace('setTextSize(14spToFloat())', 'setTextSize(14f)')
+          content = content.replace('setTextSize(spToFloat())', 'setTextSize(14f)')
+
+          # Remove invalid helper definitions
+          content = re.sub(r'private\s+float\s+(?:spToFloat|14spToFloat)\s*\(\s*\)\s*\{[^}]*\}', '', content)
+          content = re.sub(r'private\s+float\s+14f\s*\{[^}]*\}', '', content)
+
           with open(p, 'w') as f:
-              f.write(s)
+              f.write(content)
           "
 
       - name: Setup Gradle
