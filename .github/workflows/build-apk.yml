@@ -24,6 +24,125 @@ jobs:
         with:
           gradle-version: '8.5'
 
+      - name: Consolidate All Project Files
+        run: |
+          echo "=== Step 1: Merging nested folders ==="
+          # If app/app exists, recursively copy everything up into app/
+          if [ -d "app/app" ]; then
+            cp -rn app/app/* app/ || true
+          fi
+
+          echo "=== Step 2: Locating all Java source files ==="
+          mkdir -p app/src/main/java/com/example/eyedropreminder
+          find . -name "*.java" -exec cp {} app/src/main/java/com/example/eyedropreminder/ \;
+
+          echo "=== Step 3: Locating all Layout and Resource files ==="
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/drawable
+
+          find . -name "activity_*.xml" -exec cp {} app/src/main/res/layout/ \;
+          find . -name "item_*.xml" -exec cp {} app/src/main/res/layout/ \;
+          find . -name "colors.xml" -exec cp {} app/src/main/res/values/ \;
+          find . -name "strings.xml" -exec cp {} app/src/main/res/values/ \;
+          find . -name "rounded_tag.xml" -exec cp {} app/src/main/res/drawable/ \;
+
+          echo "=== Step 4: Ensuring themes.xml exists for Android 12 ==="
+          cat << 'EOF' > app/src/main/res/values/themes.xml
+          <resources>
+              <style name="Theme.EyeDropReminder" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+                  <item name="colorPrimary">@color/primary</item>
+                  <item name="colorPrimaryDark">@color/primary_dark</item>
+                  <item name="colorAccent">@color/accent</item>
+              </style>
+          </resources>
+          EOF
+
+          echo "=== Step 5: Ensuring AndroidManifest.xml exists ==="
+          mkdir -p app/src/main
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+              <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@android:drawable/ic_dialog_info"
+                  android:label="Eye Drop Schedule"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.EyeDropReminder">
+
+                  <activity
+                      android:name="com.example.eyedropreminder.MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <activity
+                      android:name="com.example.eyedropreminder.AddReminderActivity"
+                      android:exported="false" />
+
+                  <receiver
+                      android:name="com.example.eyedropreminder.AlarmReceiver"
+                      android:enabled="true"
+                      android:exported="false" />
+
+                  <receiver
+                      android:name="com.example.eyedropreminder.NotificationActionReceiver"
+                      android:enabled="true"
+                      android:exported="false" />
+
+                  <receiver
+                      android:name="com.example.eyedropreminder.BootReceiver"
+                      android:enabled="true"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                      </intent-filter>
+                  </receiver>
+              </application>
+          </manifest>
+          EOF
+
+          echo "=== Step 6: Ensuring app/build.gradle exists ==="
+          cat << 'EOF' > app/build.gradle
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.example.eyedropreminder'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.example.eyedropreminder"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 2
+                  versionName "1.1"
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'com.google.android.material:material:1.11.0'
+              implementation 'androidx.recyclerview:recyclerview:1.3.2'
+              implementation 'androidx.cardview:cardview:1.0.0'
+          }
+          EOF
+
+          echo "=== Verified Consolidated Java Files ==="
+          ls -la app/src/main/java/com/example/eyedropreminder/
+
       - name: Build Debug APK
         run: gradle :app:assembleDebug --stacktrace
 
