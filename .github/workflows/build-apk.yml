@@ -24,19 +24,49 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Assemble All Files
+      - name: Clean and Assemble Production Project
         run: |
+          echo "=== 1. Setting up Clean Folder Tree ==="
           mkdir -p app/src/main/java/com/example/eyedropreminder
           mkdir -p app/src/main/res/layout
           mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/values-night
           mkdir -p app/src/main/res/drawable
 
-          find . -name "*.java" -exec cp {} app/src/main/java/com/example/eyedropreminder/ \;
-          find . -name "activity_*.xml" -exec cp {} app/src/main/res/layout/ \;
-          find . -name "item_*.xml" -exec cp {} app/src/main/res/layout/ \;
-          find . -name "*.xml" -path "*/drawable/*" -exec cp {} app/src/main/res/drawable/ \;
+          # Copy any existing Java source files
+          find . -name "*.java" -not -path "./app/src/main/java/*" -exec cp {} app/src/main/java/com/example/eyedropreminder/ \;
 
-          # Complete Unified Colors
+          echo "=== 2. Generating Medical App Icon ==="
+          cat << 'EOF' > app/src/main/res/drawable/ic_app_icon.xml
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:fillColor="#0288D1"
+                  android:pathData="M54,4 C26.39,4 4,26.39 4,54 C4,81.61 26.39,104 54,104 C81.61,104 104,81.61 104,54 C104,26.39 81.61,4 54,4 Z" />
+              <path
+                  android:fillColor="#FFFFFF"
+                  android:pathData="M54,32 C38,32 24,42 18,54 C24,66 38,76 54,76 C70,76 84,66 90,54 C84,42 70,32 54,32 Z M54,70 C45.16,70 38,62.84 38,54 C38,45.16 45.16,38 54,38 C62.84,38 70,45.16 70,54 C70,62.84 62.84,70 54,70 Z" />
+              <path
+                  android:fillColor="#00E676"
+                  android:pathData="M54,44 C48.48,44 44,48.48 44,54 C44,59.52 48.48,64 54,64 C59.52,64 64,59.52 64,54 C64,48.48 59.52,44 54,44 Z" />
+              <path
+                  android:fillColor="#80D8FF"
+                  android:pathData="M54,16 C54,16 44,28 44,34 C44,39.52 48.48,44 54,44 C59.52,44 64,39.52 64,34 C64,28 54,16 54,16 Z" />
+          </vector>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/rounded_tag.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <corners android:radius="8dp" />
+              <solid android:color="#0288D1" />
+          </shape>
+          EOF
+
+          echo "=== 3. Complete Colors (Light Mode) ==="
           cat << 'EOF' > app/src/main/res/values/colors.xml
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
@@ -47,17 +77,39 @@ jobs:
               <color name="right_eye_green">#2E7D32</color>
               <color name="white">#FFFFFF</color>
               <color name="success">#2E7D32</color>
+              <color name="background_gray">#F4F6F9</color>
+              <color name="card_bg">#FFFFFF</color>
+              <color name="text_dark">#212121</color>
+              <color name="text_light">#757575</color>
+              <color name="input_box_bg">#FFFFFF</color>
           </resources>
           EOF
 
-          # Strings
+          echo "=== 4. Complete Colors (Dark Mode) ==="
+          cat << 'EOF' > app/src/main/res/values-night/colors.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="primary">#29B6F6</color>
+              <color name="primary_dark">#0288D1</color>
+              <color name="accent">#00E676</color>
+              <color name="left_eye_blue">#42A5F5</color>
+              <color name="right_eye_green">#66BB6A</color>
+              <color name="white">#FFFFFF</color>
+              <color name="success">#66BB6A</color>
+              <color name="background_gray">#121212</color>
+              <color name="card_bg">#1E1E1E</color>
+              <color name="text_dark">#EEEEEE</color>
+              <color name="text_light">#B0B0B0</color>
+              <color name="input_box_bg">#2C2C2C</color>
+          </resources>
+          EOF
+
           cat << 'EOF' > app/src/main/res/values/strings.xml
           <resources>
               <string name="app_name">Eye Drop Schedule</string>
           </resources>
           EOF
 
-          # Unified Themes (Dark & Light Mode compatible)
           cat << 'EOF' > app/src/main/res/values/themes.xml
           <resources>
               <style name="Theme.EyeDropReminder" parent="Theme.MaterialComponents.DayNight.NoActionBar">
@@ -69,7 +121,559 @@ jobs:
           </resources>
           EOF
 
-          # Clean Manifest with Sound Service & Custom Logo
+          echo "=== 5. Layouts (Dark & Light Mode High-Contrast) ==="
+          cat << 'EOF' > app/src/main/res/layout/activity_main.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:app="http://schemas.android.com/apk/res-auto"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="@color/background_gray">
+
+              <androidx.appcompat.widget.Toolbar
+                  android:id="@+id/toolbar"
+                  android:layout_width="match_parent"
+                  android:layout_height="?attr/actionBarSize"
+                  android:background="@color/primary"
+                  app:title="Eye Drop Schedule"
+                  app:titleTextColor="@color/white" />
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:layout_below="@id/toolbar"
+                  android:orientation="vertical"
+                  android:padding="16dp">
+
+                  <Button
+                      android:id="@+id/btnQuickTest"
+                      style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginBottom="12dp"
+                      android:text="⚡ Test Loud Alarm in 10 Seconds"
+                      android:textColor="@color/primary"
+                      android:textSize="14sp" />
+
+                  <TextView
+                      android:id="@+id/tvEmptyState"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="48dp"
+                      android:gravity="center"
+                      android:lineSpacingExtra="4dp"
+                      android:text="No eye drops scheduled yet.\n\nTap the '+' button below to add your drops."
+                      android:textColor="@color/text_light"
+                      android:textSize="16sp"
+                      android:visibility="gone" />
+
+                  <androidx.recyclerview.widget.RecyclerView
+                      android:id="@+id/recyclerView"
+                      android:layout_width="match_parent"
+                      android:layout_height="match_parent" />
+              </LinearLayout>
+
+              <com.google.android.material.floatingactionbutton.FloatingActionButton
+                  android:id="@+id/fabAdd"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:layout_alignParentEnd="true"
+                  android:layout_alignParentBottom="true"
+                  android:layout_margin="24dp"
+                  android:backgroundTint="@color/primary"
+                  android:contentDescription="Add Drop"
+                  android:src="@android:drawable/ic_input_add"
+                  app:tint="@color/white" />
+
+          </RelativeLayout>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/layout/item_reminder.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:app="http://schemas.android.com/apk/res-auto"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:layout_marginBottom="12dp"
+              app:cardBackgroundColor="@color/card_bg"
+              app:cardCornerRadius="12dp"
+              app:cardElevation="2dp">
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:orientation="vertical"
+                  android:padding="16dp">
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:gravity="center_vertical"
+                      android:orientation="horizontal">
+
+                      <TextView
+                          android:id="@+id/tvEyeTag"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:background="@drawable/rounded_tag"
+                          android:paddingStart="10dp"
+                          android:paddingTop="4dp"
+                          android:paddingEnd="10dp"
+                          android:paddingBottom="4dp"
+                          android:text="LEFT EYE"
+                          android:textColor="@color/white"
+                          android:textSize="12sp"
+                          android:textStyle="bold" />
+
+                      <TextView
+                          android:id="@+id/tvCapColor"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_marginStart="8dp"
+                          android:layout_weight="1"
+                          android:text="Cap: Pink"
+                          android:textColor="@color/text_light"
+                          android:textSize="14sp" />
+
+                      <ImageView
+                          android:id="@+id/btnDelete"
+                          android:layout_width="28dp"
+                          android:layout_height="28dp"
+                          android:background="?attr/selectableItemBackgroundBorderless"
+                          android:contentDescription="Delete"
+                          android:padding="4dp"
+                          android:src="@android:drawable/ic_menu_delete"
+                          app:tint="@color/text_light" />
+                  </LinearLayout>
+
+                  <TextView
+                      android:id="@+id/tvMedicineName"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="8dp"
+                      android:text="Moxifloxacin"
+                      android:textColor="@color/text_dark"
+                      android:textSize="20sp"
+                      android:textStyle="bold" />
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="10dp"
+                      android:gravity="center_vertical"
+                      android:orientation="horizontal">
+
+                      <TextView
+                          android:id="@+id/tvTime"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="08:00 AM"
+                          android:textColor="@color/primary"
+                          android:textSize="18sp"
+                          android:textStyle="bold" />
+
+                      <Button
+                          android:id="@+id/btnMarkTaken"
+                          style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="Mark as Taken"
+                          android:textSize="12sp" />
+                  </LinearLayout>
+              </LinearLayout>
+          </androidx.cardview.widget.CardView>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/layout/activity_add_reminder.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:app="http://schemas.android.com/apk/res-auto"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="@color/background_gray"
+              android:fillViewport="true">
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:orientation="vertical"
+                  android:padding="20dp">
+
+                  <TextView
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:text="Schedule Eye Drop"
+                      android:textColor="@color/text_dark"
+                      android:textSize="24sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:text="Enter prescription details below"
+                      android:textColor="@color/text_light"
+                      android:textSize="14sp" />
+
+                  <com.google.android.material.textfield.TextInputLayout
+                      style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="20dp"
+                      android:hint="Medicine Name (e.g. Pred Forte)"
+                      app:boxBackgroundColor="@color/card_bg"
+                      app:hintTextColor="@color/primary">
+
+                      <com.google.android.material.textfield.TextInputEditText
+                          android:id="@+id/etMedicineName"
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:textColor="@color/text_dark"
+                          android:inputType="textCapWords" />
+                  </com.google.android.material.textfield.TextInputLayout>
+
+                  <TextView
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="16dp"
+                      android:text="Target Eye"
+                      android:textColor="@color/text_dark"
+                      android:textSize="15sp"
+                      android:textStyle="bold" />
+
+                  <RadioGroup
+                      android:id="@+id/rgEye"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="6dp"
+                      android:orientation="horizontal">
+
+                      <RadioButton
+                          android:id="@+id/rbLeftEye"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:checked="true"
+                          android:text="Left Eye"
+                          android:textColor="@color/left_eye_blue"
+                          android:textSize="16sp" />
+
+                      <RadioButton
+                          android:id="@+id/rbRightEye"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Right Eye"
+                          android:textColor="@color/right_eye_green"
+                          android:textSize="16sp" />
+                  </RadioGroup>
+
+                  <com.google.android.material.textfield.TextInputLayout
+                      style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="16dp"
+                      android:hint="Bottle Cap Color (e.g. Pink, Tan, White, Gray)"
+                      app:boxBackgroundColor="@color/card_bg"
+                      app:hintTextColor="@color/primary">
+
+                      <com.google.android.material.textfield.TextInputEditText
+                          android:id="@+id/etCapColor"
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:textColor="@color/text_dark"
+                          android:inputType="textCapWords" />
+                  </com.google.android.material.textfield.TextInputLayout>
+
+                  <Button
+                      android:id="@+id/btnPickTime"
+                      style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                      android:layout_width="match_parent"
+                      android:layout_height="56dp"
+                      android:layout_marginTop="20dp"
+                      android:text="⏰ Schedule Time: 08:00 AM"
+                      android:textColor="@color/primary"
+                      android:textSize="16sp" />
+
+                  <Button
+                      android:id="@+id/btnSave"
+                      android:layout_width="match_parent"
+                      android:layout_height="56dp"
+                      android:layout_marginTop="24dp"
+                      android:backgroundTint="@color/primary"
+                      android:text="Save Schedule"
+                      android:textColor="@color/white"
+                      android:textSize="16sp"
+                      android:textStyle="bold" />
+
+              </LinearLayout>
+          </ScrollView>
+          EOF
+
+          echo "=== 6. Generating AlarmSoundService (Mute & Vibrate Bypass) ==="
+          cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmSoundService.java
+          package com.example.eyedropreminder;
+
+          import android.app.Service;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.media.AudioAttributes;
+          import android.media.AudioManager;
+          import android.media.MediaPlayer;
+          import android.media.RingtoneManager;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.IBinder;
+          import android.os.VibrationEffect;
+          import android.os.Vibrator;
+
+          public class AlarmSoundService extends Service {
+              private static MediaPlayer mediaPlayer;
+              private static Vibrator vibrator;
+
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  String action = intent != null ? intent.getAction() : null;
+
+                  if ("STOP_ALARM".equals(action)) {
+                      stopAlarm();
+                      stopSelf();
+                      return START_NOT_STICKY;
+                  }
+
+                  playAlarm();
+                  return START_NOT_STICKY;
+              }
+
+              private void playAlarm() {
+                  stopAlarm();
+
+                  try {
+                      Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+                      if (alarmUri == null) {
+                          alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                      }
+
+                      mediaPlayer = new MediaPlayer();
+                      mediaPlayer.setDataSource(this, alarmUri);
+
+                      AudioAttributes audioAttributes = new AudioAttributes.Builder()
+                              .setUsage(AudioAttributes.USAGE_ALARM)
+                              .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                              .build();
+
+                      mediaPlayer.setAudioAttributes(audioAttributes);
+                      mediaPlayer.setAudioStreamType(AudioManager.STREAM_ALARM);
+                      mediaPlayer.setLooping(true);
+                      mediaPlayer.prepare();
+                      mediaPlayer.start();
+
+                      vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                      if (vibrator != null) {
+                          long[] pattern = {0, 1000, 500, 1000, 500};
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                              vibrator.vibrate(VibrationEffect.createWaveform(pattern, 1));
+                          } else {
+                              vibrator.vibrate(pattern, 1);
+                          }
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              public static void stopAlarm() {
+                  try {
+                      if (mediaPlayer != null && mediaPlayer.isPlaying()) {
+                          mediaPlayer.stop();
+                          mediaPlayer.reset();
+                          mediaPlayer.release();
+                          mediaPlayer = null;
+                      }
+                      if (vibrator != null) {
+                          vibrator.cancel();
+                          vibrator = null;
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              @Override
+              public void onDestroy() {
+                  super.onDestroy();
+                  stopAlarm();
+              }
+
+              @Override
+              public IBinder onBind(Intent intent) {
+                  return null;
+              }
+          }
+          EOF
+
+          echo "=== 7. Generating AlarmReceiver ==="
+          cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmReceiver.java
+          package com.example.eyedropreminder;
+
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.media.AudioAttributes;
+          import android.media.RingtoneManager;
+          import android.os.Build;
+          import androidx.core.app.NotificationCompat;
+
+          public class AlarmReceiver extends BroadcastReceiver {
+              public static final String CHANNEL_ID = "EYE_DROP_CRITICAL_ALARM";
+
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  int id = intent.getIntExtra("ID", (int) System.currentTimeMillis());
+                  String medicine = intent.getStringExtra("MEDICINE");
+                  String eye = intent.getStringExtra("EYE");
+                  String color = intent.getStringExtra("COLOR");
+
+                  if (medicine == null) medicine = "Scheduled Eye Drop";
+                  if (eye == null) eye = "Eye";
+                  if (color == null) color = "Standard";
+
+                  Intent soundIntent = new Intent(context, AlarmSoundService.class);
+                  context.startService(soundIntent);
+
+                  NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      NotificationChannel channel = new NotificationChannel(
+                              CHANNEL_ID,
+                              "Urgent Eye Drop Alarms",
+                              NotificationManager.IMPORTANCE_HIGH
+                      );
+                      channel.setDescription("Critical cataract medication reminders");
+                      channel.setBypassDnd(true);
+                      channel.enableVibration(true);
+
+                      AudioAttributes attrs = new AudioAttributes.Builder()
+                              .setUsage(AudioAttributes.USAGE_ALARM)
+                              .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                              .build();
+                      channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), attrs);
+
+                      if (manager != null) manager.createNotificationChannel(channel);
+                  }
+
+                  Intent takenIntent = new Intent(context, NotificationActionReceiver.class);
+                  takenIntent.setAction("ACTION_MARK_TAKEN");
+                  takenIntent.putExtra("ID", id);
+                  PendingIntent takenPendingIntent = PendingIntent.getBroadcast(
+                          context, id * 10 + 1, takenIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+                  Intent waitIntent = new Intent(context, NotificationActionReceiver.class);
+                  waitIntent.setAction("ACTION_WAIT_5_MINS");
+                  waitIntent.putExtra("ID", id);
+                  waitIntent.putExtra("MEDICINE", medicine);
+                  waitIntent.putExtra("EYE", eye);
+                  waitIntent.putExtra("COLOR", color);
+                  PendingIntent waitPendingIntent = PendingIntent.getBroadcast(
+                          context, id * 10 + 2, waitIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+                  NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+                          .setSmallIcon(R.drawable.ic_app_icon)
+                          .setContentTitle("👁️ " + eye + ": " + medicine)
+                          .setContentText("Cap: " + color + " • Wait 5 mins between drops!")
+                          .setStyle(new NotificationCompat.BigTextStyle()
+                                  .bigText("Time to apply " + medicine + " to " + eye + ".\nBottle Cap: " + color + ".\n\n⚠️ Wait 5 minutes before applying other drops!"))
+                          .setPriority(NotificationCompat.PRIORITY_MAX)
+                          .setCategory(NotificationCompat.CATEGORY_ALARM)
+                          .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                          .setOngoing(true)
+                          .setAutoCancel(true)
+                          .addAction(android.R.drawable.checkbox_on_background, "✅ MARK TAKEN", takenPendingIntent)
+                          .addAction(android.R.drawable.ic_lock_idle_alarm, "⏳ WAIT 5 MINS", waitPendingIntent);
+
+                  if (manager != null) {
+                      manager.notify(id, builder.build());
+                  }
+
+                  if (id > 0 && id != 9999) {
+                      DatabaseHelper db = new DatabaseHelper(context);
+                      for (EyeDropReminder r : db.getAllReminders()) {
+                          if (r.getId() == id) {
+                              AlarmScheduler.schedule(context, r);
+                              break;
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+
+          echo "=== 8. Generating NotificationActionReceiver ==="
+          cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/NotificationActionReceiver.java
+          package com.example.eyedropreminder;
+
+          import android.app.AlarmManager;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.os.Build;
+          import android.widget.Toast;
+
+          public class NotificationActionReceiver extends BroadcastReceiver {
+
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  String action = intent.getAction();
+                  int id = intent.getIntExtra("ID", 0);
+
+                  Intent stopSound = new Intent(context, AlarmSoundService.class);
+                  stopSound.setAction("STOP_ALARM");
+                  context.startService(stopSound);
+
+                  NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                  if (manager != null) {
+                      manager.cancel(id);
+                  }
+
+                  if ("ACTION_MARK_TAKEN".equals(action)) {
+                      DatabaseHelper db = new DatabaseHelper(context);
+                      db.markAsTaken(id);
+                      Toast.makeText(context, "Recorded: Marked as taken!", Toast.LENGTH_SHORT).show();
+
+                      Intent updateUI = new Intent("com.example.eyedropreminder.REFRESH_UI");
+                      context.sendBroadcast(updateUI);
+
+                  } else if ("ACTION_WAIT_5_MINS".equals(action)) {
+                      String medicine = intent.getStringExtra("MEDICINE");
+                      String eye = intent.getStringExtra("EYE");
+                      String color = intent.getStringExtra("COLOR");
+
+                      AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                      Intent alarmIntent = new Intent(context, AlarmReceiver.class);
+                      alarmIntent.putExtra("ID", id);
+                      alarmIntent.putExtra("MEDICINE", medicine + " (5m Interval)");
+                      alarmIntent.putExtra("EYE", eye);
+                      alarmIntent.putExtra("COLOR", color);
+
+                      PendingIntent pi = PendingIntent.getBroadcast(
+                              context, id * 100 + 99, alarmIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+                      long fiveMinsFromNow = System.currentTimeMillis() + (5 * 60 * 1000);
+
+                      if (alarmManager != null) {
+                          AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(fiveMinsFromNow, pi);
+                          alarmManager.setAlarmClock(info, pi);
+                      }
+
+                      Toast.makeText(context, "5-Minute timer set for next eye drop!", Toast.LENGTH_SHORT).show();
+                  }
+              }
+          }
+          EOF
+
+          echo "=== 9. Generating Manifest with Sound Service & Logo ==="
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -128,7 +732,7 @@ jobs:
           </manifest>
           EOF
 
-          # Gradle Config with Wide Android Version Compatibility
+          echo "=== 10. Generating Universal Gradle Config ==="
           cat << 'EOF' > app/build.gradle
           plugins {
               id 'com.android.application'
@@ -140,8 +744,8 @@ jobs:
                   applicationId "com.example.eyedropreminder"
                   minSdk 24
                   targetSdk 33
-                  versionCode 4
-                  versionName "2.0"
+                  versionCode 5
+                  versionName "2.1"
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -155,6 +759,10 @@ jobs:
               implementation 'androidx.cardview:cardview:1.0.0'
           }
           EOF
+
+          # Remove any layout files that may have been placed in drawable
+          rm -f app/src/main/res/drawable/activity_*.xml
+          rm -f app/src/main/res/drawable/item_*.xml
 
       - name: Build Debug APK
         run: gradle :app:assembleDebug --stacktrace
