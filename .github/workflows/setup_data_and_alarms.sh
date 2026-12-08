@@ -1,16 +1,15 @@
 #!/bin/bash
 set -e
 
-echo "=== Generating Data Models, Database Helper, and Alarm System ==="
+echo "=== Generating Data Models, Database Helper, and Instant-Silence Alarm System ==="
 
 SRC_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$SRC_DIR"
 
-# 1. DateUtils.java (Indian DD-MM-YYYY format and 12-hour AM/PM format)
+# 1. DateUtils.java
 cat << 'EOF' > "$SRC_DIR/DateUtils.java"
 package com.example.eyedropreminder;
 
-import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
@@ -60,18 +59,6 @@ public class DateUtils {
         }
     }
 
-    public static int getDaysDifference(String startDateStr, String endDateStr) {
-        try {
-            SimpleDateFormat sdf = new SimpleDateFormat(DATE_FORMAT, Locale.US);
-            Date start = sdf.parse(startDateStr);
-            Date end = sdf.parse(endDateStr);
-            long diff = end.getTime() - start.getTime();
-            return (int) (diff / (1000 * 60 * 60 * 24));
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
     public static boolean isDateInRange(String checkDateStr, String startDateStr, String endDateStr) {
         try {
             SimpleDateFormat sdf = new SimpleDateFormat(DATE_FORMAT, Locale.US);
@@ -95,6 +82,17 @@ public class DateUtils {
             return time24;
         }
     }
+
+    public static boolean isTimePassed(String dateStr, String time24) {
+        try {
+            SimpleDateFormat sdf = new SimpleDateFormat(DATE_FORMAT + " " + TIME_FORMAT_24, Locale.US);
+            Date target = sdf.parse(dateStr + " " + time24);
+            if (target == null) return false;
+            return System.currentTimeMillis() > target.getTime();
+        } catch (Exception e) {
+            return false;
+        }
+    }
 }
 EOF
 
@@ -114,7 +112,7 @@ public class MedPhase {
     public String startDate;
     public String endDate;
     public int frequencyPerDay;
-    public String timesJson; // JSON array of 24h strings e.g. ["09:00","13:00"]
+    public String timesJson;
 
     public MedPhase() {}
 
@@ -164,12 +162,12 @@ import java.util.List;
 public class Medication {
     public long id;
     public String name;
-    public String eyeType; // "LEFT" or "RIGHT"
-    public String medType; // "STANDARD" or "TAPERING"
+    public String eyeType;
+    public String medType;
     public String overallStartDate;
     public String overallEndDate;
     public int durationDays;
-    public int isActive; // 1 = true, 0 = false
+    public int isActive;
 
     public List<MedPhase> phases = new ArrayList<>();
 
@@ -215,7 +213,6 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
-import org.json.JSONArray;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -383,42 +380,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return list;
     }
 
-    public synchronized Medication getMedicationById(long medId) {
-        SQLiteDatabase db = getReadableDatabase();
-        Cursor c = db.rawQuery("SELECT * FROM medications WHERE id = ?", new String[]{String.valueOf(medId)});
-        Medication m = null;
-        if (c.moveToFirst()) {
-            m = new Medication();
-            m.id = c.getLong(c.getColumnIndexOrThrow("id"));
-            m.name = c.getString(c.getColumnIndexOrThrow("name"));
-            m.eyeType = c.getString(c.getColumnIndexOrThrow("eye_type"));
-            m.medType = c.getString(c.getColumnIndexOrThrow("med_type"));
-            m.overallStartDate = c.getString(c.getColumnIndexOrThrow("start_date"));
-            m.overallEndDate = c.getString(c.getColumnIndexOrThrow("end_date"));
-            m.durationDays = c.getInt(c.getColumnIndexOrThrow("duration_days"));
-            m.isActive = c.getInt(c.getColumnIndexOrThrow("is_active"));
-
-            Cursor pc = db.rawQuery("SELECT * FROM med_phases WHERE medication_id = ? ORDER BY phase_index ASC", new String[]{String.valueOf(m.id)});
-            if (pc.moveToFirst()) {
-                do {
-                    MedPhase ph = new MedPhase();
-                    ph.id = pc.getLong(pc.getColumnIndexOrThrow("id"));
-                    ph.medicationId = pc.getLong(pc.getColumnIndexOrThrow("medication_id"));
-                    ph.phaseIndex = pc.getInt(pc.getColumnIndexOrThrow("phase_index"));
-                    ph.phaseName = pc.getString(pc.getColumnIndexOrThrow("phase_name"));
-                    ph.startDate = pc.getString(pc.getColumnIndexOrThrow("start_date"));
-                    ph.endDate = pc.getString(pc.getColumnIndexOrThrow("end_date"));
-                    ph.frequencyPerDay = pc.getInt(pc.getColumnIndexOrThrow("frequency_per_day"));
-                    ph.timesJson = pc.getString(pc.getColumnIndexOrThrow("times_json"));
-                    m.phases.add(ph);
-                } while (pc.moveToNext());
-            }
-            pc.close();
-        }
-        c.close();
-        return m;
-    }
-
     public synchronized List<DailyReminderItem> getScheduleForDate(String eyeType, String dateStr) {
         List<DailyReminderItem> items = new ArrayList<>();
         List<Medication> meds = getActiveMedicationsForEye(eyeType);
@@ -445,6 +406,12 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                             item.actionTimestamp = c.getString(c.getColumnIndexOrThrow("action_timestamp"));
                         }
                         c.close();
+
+                        // Automatically mark as MISSED if time passed and not TAKEN or SKIPPED
+                        if ("UPCOMING".equals(item.status) && DateUtils.isTimePassed(dateStr, t)) {
+                            item.status = "MISSED";
+                        }
+
                         items.add(item);
                     }
                     break;
@@ -452,7 +419,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
         }
 
-        // Sort items chronologically by 24h time
         items.sort((a, b) -> a.scheduledTime24.compareTo(b.scheduledTime24));
         return items;
     }
@@ -478,7 +444,6 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
-import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -545,7 +510,9 @@ public class AlarmSoundService extends Service {
             mediaPlayer = null;
         }
         if (vibrator != null) {
-            vibrator.cancel();
+            try {
+                vibrator.cancel();
+            } catch (Exception e) {}
             vibrator = null;
         }
     }
@@ -563,7 +530,7 @@ public class AlarmSoundService extends Service {
 }
 EOF
 
-# 7. AlarmScheduler.java (With Smart 5-Minute Auto-Spacing for colliding drops)
+# 7. AlarmScheduler.java (Schedules future drops independently with 5-minute spacing)
 cat << 'EOF' > "$SRC_DIR/AlarmScheduler.java"
 package com.example.eyedropreminder;
 
@@ -588,10 +555,10 @@ public class AlarmScheduler {
         allToday.addAll(db.getScheduleForDate("LEFT", today));
         allToday.addAll(db.getScheduleForDate("RIGHT", today));
 
-        // Group by Eye + Time to auto-stagger exact collisions by 5 minutes
         Map<String, Integer> collisionCounter = new HashMap<>();
 
         for (DailyReminderItem item : allToday) {
+            // Missing an earlier dose NEVER stops future ones from scheduling
             if ("UPCOMING".equals(item.status)) {
                 String key = item.eyeType + "_" + item.scheduledTime24;
                 int offsetCount = collisionCounter.getOrDefault(key, 0);
@@ -620,7 +587,7 @@ public class AlarmScheduler {
             cal.set(Calendar.MILLISECOND, 0);
 
             if (cal.getTimeInMillis() <= System.currentTimeMillis()) {
-                return; // Time has already passed for today
+                return;
             }
 
             AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
@@ -675,7 +642,7 @@ public class AlarmScheduler {
 }
 EOF
 
-# 8. AlarmReceiver.java
+# 8. AlarmReceiver.java (With DeleteIntent: swiping notification silences sound instantly)
 cat << 'EOF' > "$SRC_DIR/AlarmReceiver.java"
 package com.example.eyedropreminder;
 
@@ -703,11 +670,10 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (medName == null) medName = "Eye Drop";
         if (eyeType == null) eyeType = "EYE";
 
-        // 1. Play continuous STREAM_ALARM ringtone
+        // Start playing alarm ringtone & vibration
         Intent soundIntent = new Intent(context, AlarmSoundService.class);
         context.startService(soundIntent);
 
-        // 2. Build full-screen high-priority notification
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
@@ -721,6 +687,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             if (nm != null) nm.createNotificationChannel(channel);
         }
 
+        // Tapping notification opens app & stops ringing
         Intent openAppIntent = new Intent(context, MainActivity.class);
         openAppIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent openAppPi = PendingIntent.getActivity(
@@ -728,7 +695,16 @@ public class AlarmReceiver extends BroadcastReceiver {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        // Mark Taken Action
+        // Swiping away notification immediately turns off the alarm sound
+        Intent dismissIntent = new Intent(context, NotificationActionReceiver.class);
+        dismissIntent.setAction("ACTION_DISMISS");
+        dismissIntent.putExtra("med_id", medId);
+        PendingIntent dismissPi = PendingIntent.getBroadcast(
+                context, (int) (medId * 100 + 4), dismissIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        // Action 1: Mark Taken
         Intent takenIntent = new Intent(context, NotificationActionReceiver.class);
         takenIntent.setAction("ACTION_TAKEN");
         takenIntent.putExtra("med_id", medId);
@@ -739,7 +715,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        // Skip Action
+        // Action 2: Skip
         Intent skipIntent = new Intent(context, NotificationActionReceiver.class);
         skipIntent.setAction("ACTION_SKIP");
         skipIntent.putExtra("med_id", medId);
@@ -750,8 +726,17 @@ public class AlarmReceiver extends BroadcastReceiver {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
+        // Action 3: Silence Sound (stops sound without changing status)
+        Intent silenceIntent = new Intent(context, NotificationActionReceiver.class);
+        silenceIntent.setAction("ACTION_SILENCE");
+        silenceIntent.putExtra("med_id", medId);
+        PendingIntent silencePi = PendingIntent.getBroadcast(
+                context, (int) (medId * 100 + 3), silenceIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
         String title = eyeType + " EYE: " + medName;
-        String content = "Time for your " + DateUtils.formatTo12Hour(scheduledTime) + " eye drop.";
+        String content = "Time for " + DateUtils.formatTo12Hour(scheduledTime) + " eye drop.";
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_app_icon)
@@ -761,8 +746,10 @@ public class AlarmReceiver extends BroadcastReceiver {
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setAutoCancel(true)
                 .setContentIntent(openAppPi)
-                .addAction(R.drawable.ic_app_icon, "✓ MARK TAKEN", takenPi)
-                .addAction(R.drawable.ic_app_icon, "✕ SKIP", skipPi);
+                .setDeleteIntent(dismissPi)
+                .addAction(R.drawable.ic_app_icon, "✓ TAKEN", takenPi)
+                .addAction(R.drawable.ic_app_icon, "✕ SKIP", skipPi)
+                .addAction(R.drawable.ic_app_icon, "🔕 SILENCE", silencePi);
 
         if (nm != null) {
             nm.notify((int) medId, builder.build());
@@ -783,28 +770,31 @@ import android.content.Intent;
 public class NotificationActionReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        String action = intent.getAction();
-        long medId = intent.getLongExtra("med_id", -1);
-        String scheduledDate = intent.getStringExtra("scheduled_date");
-        String scheduledTime = intent.getStringExtra("scheduled_time");
+        String action = intent != null ? intent.getAction() : null;
+        long medId = intent != null ? intent.getLongExtra("med_id", -1) : -1;
+        String scheduledDate = intent != null ? intent.getStringExtra("scheduled_date") : null;
+        String scheduledTime = intent != null ? intent.getStringExtra("scheduled_time") : null;
 
-        // Stop ringing
+        // Immediately kill the alarm sound and vibration
         Intent stopSound = new Intent(context, AlarmSoundService.class);
         stopSound.setAction("STOP_ALARM");
         context.startService(stopSound);
 
-        // Cancel notification
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) nm.cancel((int) medId);
 
-        DatabaseHelper db = DatabaseHelper.getInstance(context);
         if ("ACTION_TAKEN".equals(action)) {
-            db.setDoseStatus(medId, scheduledDate, scheduledTime, "TAKEN");
+            if (nm != null && medId != -1) nm.cancel((int) medId);
+            DatabaseHelper.getInstance(context).setDoseStatus(medId, scheduledDate, scheduledTime, "TAKEN");
         } else if ("ACTION_SKIP".equals(action)) {
-            db.setDoseStatus(medId, scheduledDate, scheduledTime, "SKIPPED");
+            if (nm != null && medId != -1) nm.cancel((int) medId);
+            DatabaseHelper.getInstance(context).setDoseStatus(medId, scheduledDate, scheduledTime, "SKIPPED");
+        } else if ("ACTION_SILENCE".equals(action)) {
+            // Silence keeps notification or allows swiping away
+            if (nm != null && medId != -1) nm.cancel((int) medId);
+        } else if ("ACTION_DISMISS".equals(action)) {
+            // User swiped away notification: sound is stopped
         }
 
-        // Broadcast to update open UI
         Intent updateUi = new Intent("com.example.eyedropreminder.REFRESH_SCHEDULE");
         context.sendBroadcast(updateUi);
     }
@@ -830,4 +820,4 @@ public class BootReceiver extends BroadcastReceiver {
 }
 EOF
 
-echo "✓ Data, Database, and Alarm models generated successfully with 5-minute Auto-Spacing."
+echo "✓ Data, Database, and Instant-Silence Alarm models generated successfully."
