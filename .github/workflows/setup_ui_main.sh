@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-echo "=== Setting up UI with Clock Pickers and Interval Selectors ==="
+echo "=== Setting up UI with Mark As Taken and Taken/Missed Statuses ==="
 
 PACKAGE_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$PACKAGE_DIR"
@@ -56,7 +56,6 @@ public class MainActivity extends Activity {
     private int colorRightEyeGreen;
     private int colorAmberMissed;
     private int colorGreenTaken;
-    private int colorGraySkipped;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -97,7 +96,6 @@ public class MainActivity extends Activity {
 
         colorAmberMissed = isNight ? Color.parseColor("#FFB74D") : Color.parseColor("#D97706");
         colorGreenTaken = isNight ? Color.parseColor("#81C784") : Color.parseColor("#16A34A");
-        colorGraySkipped = isNight ? Color.parseColor("#90A4AE") : Color.parseColor("#64748B");
     }
 
     private int dp(int value) {
@@ -316,7 +314,7 @@ public class MainActivity extends Activity {
     }
 
     // ==========================================
-    // VIEW 1: TODAY'S SCHEDULE
+    // VIEW 1: TODAY'S SCHEDULE (TAKEN / MISSED / MARK AS TAKEN)
     // ==========================================
     private void renderScheduleView() {
         List<DailyReminderItem> items = dbHelper.getDailyScheduleForDate(selectedDateStr, currentEye);
@@ -368,14 +366,14 @@ public class MainActivity extends Activity {
         cardParams.setMargins(0, 0, 0, dp(12));
         card.setLayoutParams(cardParams);
 
+        // Highlight card border based on status
         int strokeColor = colorCardBorder;
         if ("TAKEN".equals(item.status)) strokeColor = colorGreenTaken;
         else if ("MISSED".equals(item.status)) strokeColor = colorAmberMissed;
-        else if ("SKIPPED".equals(item.status)) strokeColor = colorGraySkipped;
 
         card.setBackground(makeRoundedDrawable(colorCardBg, 12, strokeColor, 2));
 
-        // Time Banner & Status Badge
+        // Time Banner & Status Badge (TAKEN or MISSED or UPCOMING)
         LinearLayout headerRow = new LinearLayout(this);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -387,26 +385,22 @@ public class MainActivity extends Activity {
         tvTime.setTextColor(colorTextPrimary);
 
         TextView tvStatus = new TextView(this);
-        tvStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tvStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         tvStatus.setTypeface(Typeface.DEFAULT_BOLD);
-        tvStatus.setPadding(dp(8), dp(4), dp(8), dp(4));
+        tvStatus.setPadding(dp(10), dp(4), dp(10), dp(4));
 
         if ("TAKEN".equals(item.status)) {
             tvStatus.setText("✓ TAKEN (" + item.actionTime + ")");
             tvStatus.setTextColor(colorGreenTaken);
-            tvStatus.setBackground(makeRoundedDrawable(Color.argb(30, 22, 163, 74), 6, colorGreenTaken, 1));
+            tvStatus.setBackground(makeRoundedDrawable(Color.argb(35, 22, 163, 74), 6, colorGreenTaken, 1));
         } else if ("MISSED".equals(item.status)) {
             tvStatus.setText("! MISSED");
             tvStatus.setTextColor(colorAmberMissed);
-            tvStatus.setBackground(makeRoundedDrawable(Color.argb(30, 217, 119, 6), 6, colorAmberMissed, 1));
-        } else if ("SKIPPED".equals(item.status)) {
-            tvStatus.setText("✕ SKIPPED");
-            tvStatus.setTextColor(colorGraySkipped);
-            tvStatus.setBackground(makeRoundedDrawable(Color.argb(30, 100, 116, 139), 6, colorGraySkipped, 1));
+            tvStatus.setBackground(makeRoundedDrawable(Color.argb(35, 217, 119, 6), 6, colorAmberMissed, 1));
         } else {
             tvStatus.setText("UPCOMING");
             tvStatus.setTextColor(getActiveEyeColor());
-            tvStatus.setBackground(makeRoundedDrawable(Color.argb(20, 216, 27, 96), 6, colorCardBorder, 1));
+            tvStatus.setBackground(makeRoundedDrawable(Color.argb(25, 216, 27, 96), 6, colorCardBorder, 1));
         }
 
         headerRow.addView(tvTime, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
@@ -430,17 +424,19 @@ public class MainActivity extends Activity {
         tvPhaseInfo.setPadding(0, dp(2), 0, dp(12));
         card.addView(tvPhaseInfo);
 
-        // Senior-friendly Action Buttons (Min Height 54dp)
-        if ("UPCOMING".equals(item.status) || "MISSED".equals(item.status)) {
-            LinearLayout actionRow = new LinearLayout(this);
-            actionRow.setOrientation(LinearLayout.HORIZONTAL);
-
+        // Action Button: Single Full-Width "MARK AS TAKEN" Button (Min Height 54dp)
+        if (!"TAKEN".equals(item.status)) {
             Button btnTake = new Button(this);
-            btnTake.setText("MISSED".equals(item.status) ? "✓ TAKE NOW" : "✓ MARK TAKEN");
-            btnTake.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            btnTake.setText("✓ MARK AS TAKEN");
+            btnTake.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
             btnTake.setTypeface(Typeface.DEFAULT_BOLD);
             btnTake.setTextColor(Color.WHITE);
             btnTake.setBackground(makeRoundedDrawable(colorGreenTaken, 8, 0, 0));
+
+            LinearLayout.LayoutParams btnParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
+            btnParams.setMargins(0, dp(4), 0, 0);
+            btnTake.setLayoutParams(btnParams);
 
             btnTake.setOnClickListener(v -> {
                 dbHelper.logDoseAction(item.medId, item.date, item.scheduledTime, "TAKEN");
@@ -448,26 +444,7 @@ public class MainActivity extends Activity {
                 refreshUI();
             });
 
-            Button btnSkip = new Button(this);
-            btnSkip.setText("✕ SKIP");
-            btnSkip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            btnSkip.setTypeface(Typeface.DEFAULT_BOLD);
-            btnSkip.setTextColor(colorTextSecondary);
-            btnSkip.setBackground(makeRoundedDrawable(colorCardBg, 8, colorCardBorder, 1));
-
-            btnSkip.setOnClickListener(v -> {
-                dbHelper.logDoseAction(item.medId, item.date, item.scheduledTime, "SKIPPED");
-                alarmScheduler.scheduleAllUpcomingAlarms();
-                refreshUI();
-            });
-
-            LinearLayout.LayoutParams takeParams = new LinearLayout.LayoutParams(0, dp(54), 1.6f);
-            takeParams.setMargins(0, 0, dp(8), 0);
-            LinearLayout.LayoutParams skipParams = new LinearLayout.LayoutParams(0, dp(54), 1.0f);
-
-            actionRow.addView(btnTake, takeParams);
-            actionRow.addView(btnSkip, skipParams);
-            card.addView(actionRow);
+            card.addView(btnTake);
         }
 
         return card;
@@ -767,7 +744,7 @@ public class MainActivity extends Activity {
                         });
                         timingDetailsContainer.addView(btnFirstDose);
 
-                        // Preset Intervals + Manual Interval
+                        // Preset Intervals
                         TextView tvInterval = new TextView(this);
                         tvInterval.setText("Interval Between Doses:");
                         tvInterval.setPadding(0, dp(8), 0, dp(2));
@@ -786,7 +763,7 @@ public class MainActivity extends Activity {
                         }
                         timingDetailsContainer.addView(rgIntervals);
 
-                        // Manual Interval Hours option
+                        // Manual Custom Interval
                         TextView tvManualHours = new TextView(this);
                         tvManualHours.setText("Or Custom Interval (Hours):");
                         tvManualHours.setPadding(0, dp(6), 0, 0);
@@ -909,7 +886,6 @@ public class MainActivity extends Activity {
                 String finalTimes;
                 RadioGroup rgTiming = (RadioGroup) configContainer.getChildAt(5);
                 if (rgTiming.getCheckedRadioButtonId() == rgTiming.getChildAt(1).getId() && !manualDosesList.isEmpty()) {
-                    // Manual blocks selected
                     StringBuilder sb = new StringBuilder();
                     for (int i = 0; i < manualDosesList.size(); i++) {
                         if (i > 0) sb.append(",");
@@ -917,7 +893,6 @@ public class MainActivity extends Activity {
                     }
                     finalTimes = sb.toString();
                 } else {
-                    // Clock + Interval selected
                     finalTimes = DateUtils.generateIntervalDoseTimes(firstDoseTime[0], freq, intervalHours[0]);
                 }
 
@@ -949,7 +924,7 @@ public class MainActivity extends Activity {
     }
 
     // ==========================================
-    // DIALOG: EDIT TIMINGS WITH CLOCK BLOCKS (NO TEXT BOXES)
+    // DIALOG: EDIT TIMINGS WITH CLOCK BLOCKS
     // ==========================================
     private void showEditTimingsDialog(Medication med) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
@@ -961,7 +936,6 @@ public class MainActivity extends Activity {
         layout.setPadding(dp(20), dp(10), dp(20), dp(10));
         scroll.addView(layout);
 
-        // Map of phase ID to list of its times
         Map<Long, List<String>> phaseTimesMap = new HashMap<>();
 
         for (MedPhase phase : med.phases) {
