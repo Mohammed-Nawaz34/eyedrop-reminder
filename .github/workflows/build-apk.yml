@@ -24,45 +24,56 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Consolidate All Project Files
+      - name: Assemble All Files
         run: |
-          echo "=== Step 1: Merging nested folders ==="
-          # If app/app exists, recursively copy everything up into app/
-          if [ -d "app/app" ]; then
-            cp -rn app/app/* app/ || true
-          fi
-
-          echo "=== Step 2: Locating all Java source files ==="
           mkdir -p app/src/main/java/com/example/eyedropreminder
-          find . -name "*.java" -exec cp {} app/src/main/java/com/example/eyedropreminder/ \;
-
-          echo "=== Step 3: Locating all Layout and Resource files ==="
           mkdir -p app/src/main/res/layout
           mkdir -p app/src/main/res/values
           mkdir -p app/src/main/res/drawable
 
+          find . -name "*.java" -exec cp {} app/src/main/java/com/example/eyedropreminder/ \;
           find . -name "activity_*.xml" -exec cp {} app/src/main/res/layout/ \;
           find . -name "item_*.xml" -exec cp {} app/src/main/res/layout/ \;
-          find . -name "colors.xml" -exec cp {} app/src/main/res/values/ \;
-          find . -name "strings.xml" -exec cp {} app/src/main/res/values/ \;
-          find . -name "rounded_tag.xml" -exec cp {} app/src/main/res/drawable/ \;
+          find . -name "*.xml" -path "*/drawable/*" -exec cp {} app/src/main/res/drawable/ \;
 
-          echo "=== Step 4: Ensuring themes.xml exists for Android 12 ==="
+          # Complete Unified Colors
+          cat << 'EOF' > app/src/main/res/values/colors.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="primary">#0288D1</color>
+              <color name="primary_dark">#01579B</color>
+              <color name="accent">#00E676</color>
+              <color name="left_eye_blue">#1976D2</color>
+              <color name="right_eye_green">#2E7D32</color>
+              <color name="white">#FFFFFF</color>
+              <color name="success">#2E7D32</color>
+          </resources>
+          EOF
+
+          # Strings
+          cat << 'EOF' > app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">Eye Drop Schedule</string>
+          </resources>
+          EOF
+
+          # Unified Themes (Dark & Light Mode compatible)
           cat << 'EOF' > app/src/main/res/values/themes.xml
           <resources>
               <style name="Theme.EyeDropReminder" parent="Theme.MaterialComponents.DayNight.NoActionBar">
                   <item name="colorPrimary">@color/primary</item>
                   <item name="colorPrimaryDark">@color/primary_dark</item>
                   <item name="colorAccent">@color/accent</item>
+                  <item name="android:statusBarColor">@color/primary_dark</item>
               </style>
           </resources>
           EOF
 
-          echo "=== Step 5: Ensuring AndroidManifest.xml exists ==="
-          mkdir -p app/src/main
+          # Clean Manifest with Sound Service & Custom Logo
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
               <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -72,7 +83,7 @@ jobs:
 
               <application
                   android:allowBackup="true"
-                  android:icon="@android:drawable/ic_dialog_info"
+                  android:icon="@drawable/ic_app_icon"
                   android:label="Eye Drop Schedule"
                   android:supportsRtl="true"
                   android:theme="@style/Theme.EyeDropReminder">
@@ -88,6 +99,11 @@ jobs:
 
                   <activity
                       android:name="com.example.eyedropreminder.AddReminderActivity"
+                      android:exported="false" />
+
+                  <service
+                      android:name="com.example.eyedropreminder.AlarmSoundService"
+                      android:enabled="true"
                       android:exported="false" />
 
                   <receiver
@@ -112,7 +128,7 @@ jobs:
           </manifest>
           EOF
 
-          echo "=== Step 6: Ensuring app/build.gradle exists ==="
+          # Gradle Config with Wide Android Version Compatibility
           cat << 'EOF' > app/build.gradle
           plugins {
               id 'com.android.application'
@@ -123,9 +139,9 @@ jobs:
               defaultConfig {
                   applicationId "com.example.eyedropreminder"
                   minSdk 24
-                  targetSdk 34
-                  versionCode 2
-                  versionName "1.1"
+                  targetSdk 33
+                  versionCode 4
+                  versionName "2.0"
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -139,9 +155,6 @@ jobs:
               implementation 'androidx.cardview:cardview:1.0.0'
           }
           EOF
-
-          echo "=== Verified Consolidated Java Files ==="
-          ls -la app/src/main/java/com/example/eyedropreminder/
 
       - name: Build Debug APK
         run: gradle :app:assembleDebug --stacktrace

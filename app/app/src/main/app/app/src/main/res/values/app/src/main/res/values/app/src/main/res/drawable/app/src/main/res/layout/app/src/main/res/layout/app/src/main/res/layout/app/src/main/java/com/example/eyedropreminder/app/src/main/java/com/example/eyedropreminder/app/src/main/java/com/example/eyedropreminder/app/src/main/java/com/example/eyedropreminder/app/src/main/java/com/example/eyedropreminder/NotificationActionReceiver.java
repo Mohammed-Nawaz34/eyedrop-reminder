@@ -16,6 +16,12 @@ public class NotificationActionReceiver extends BroadcastReceiver {
         String action = intent.getAction();
         int id = intent.getIntExtra("ID", 0);
 
+        // 1. Immediately silence loud alarm sound
+        Intent stopSound = new Intent(context, AlarmSoundService.class);
+        stopSound.setAction("STOP_ALARM");
+        context.startService(stopSound);
+
+        // 2. Dismiss notification
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager != null) {
             manager.cancel(id);
@@ -24,7 +30,7 @@ public class NotificationActionReceiver extends BroadcastReceiver {
         if ("ACTION_MARK_TAKEN".equals(action)) {
             DatabaseHelper db = new DatabaseHelper(context);
             db.markAsTaken(id);
-            Toast.makeText(context, "Recorded: Eye drop marked as taken!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(context, "Recorded: Marked as taken!", Toast.LENGTH_SHORT).show();
 
             Intent updateUI = new Intent("com.example.eyedropreminder.REFRESH_UI");
             context.sendBroadcast(updateUI);
@@ -37,21 +43,18 @@ public class NotificationActionReceiver extends BroadcastReceiver {
             AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
             Intent alarmIntent = new Intent(context, AlarmReceiver.class);
             alarmIntent.putExtra("ID", id);
-            alarmIntent.putExtra("MEDICINE", medicine + " (5m Passed)");
+            alarmIntent.putExtra("MEDICINE", medicine + " (5m Interval)");
             alarmIntent.putExtra("EYE", eye);
             alarmIntent.putExtra("COLOR", color);
 
-            PendingIntent pendingIntent = PendingIntent.getBroadcast(
+            PendingIntent pi = PendingIntent.getBroadcast(
                     context, id * 100 + 99, alarmIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
             long fiveMinsFromNow = System.currentTimeMillis() + (5 * 60 * 1000);
 
             if (alarmManager != null) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, fiveMinsFromNow, pendingIntent);
-                } else {
-                    alarmManager.setExact(AlarmManager.RTC_WAKEUP, fiveMinsFromNow, pendingIntent);
-                }
+                AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(fiveMinsFromNow, pi);
+                alarmManager.setAlarmClock(info, pi);
             }
 
             Toast.makeText(context, "5-Minute timer set for next eye drop!", Toast.LENGTH_SHORT).show();
