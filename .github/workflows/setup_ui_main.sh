@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-echo "=== Generating MainActivity UI with Edit Timings and Auto-Stagger support ==="
+echo "=== Generating Self-Contained MainActivity UI (Zero XML ID dependencies) ==="
 
 SRC_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$SRC_DIR"
@@ -27,7 +27,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -41,7 +40,6 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -55,6 +53,7 @@ public class MainActivity extends AppCompatActivity {
     private Button btnSubToday, btnSubDashboard;
     private LinearLayout dateNavLayout, contentContainer;
     private TextView tvDateDisplay;
+    private Button btnAddDrop;
     private DatabaseHelper dbHelper;
 
     private BroadcastReceiver refreshReceiver = new BroadcastReceiver() {
@@ -67,23 +66,13 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
 
         dbHelper = DatabaseHelper.getInstance(this);
         selectedDateStr = DateUtils.getTodayDateString();
 
-        btnLeftEye = findViewById(R.id.btnLeftEye);
-        btnRightEye = findViewById(R.id.btnRightEye);
-        btnSubToday = findViewById(R.id.btnSubToday);
-        btnSubDashboard = findViewById(R.id.btnSubDashboard);
-        dateNavLayout = findViewById(R.id.dateNavLayout);
-        contentContainer = findViewById(R.id.contentContainer);
-        tvDateDisplay = findViewById(R.id.tvDateDisplay);
-
+        buildRootView();
         setupTopTabs();
         setupSubTabs();
-        setupDateNavigation();
-        setupAddButton();
 
         AlarmScheduler.rescheduleAllAlarms(this);
 
@@ -103,6 +92,151 @@ public class MainActivity extends AppCompatActivity {
             unregisterReceiver(refreshReceiver);
         } catch (Exception e) {}
         super.onDestroy();
+    }
+
+    private void buildRootView() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.setBackgroundColor(Color.parseColor("#F5F5F5"));
+
+        // 1. Top Eye Tabs
+        LinearLayout topTabs = new LinearLayout(this);
+        topTabs.setOrientation(LinearLayout.HORIZONTAL);
+        topTabs.setPadding(16, 16, 16, 8);
+        topTabs.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        btnLeftEye = new Button(this);
+        btnLeftEye.setText("LEFT EYE (BLUE)");
+        btnLeftEye.setTextSize(14f);
+        btnLeftEye.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams lpLeft = new LinearLayout.LayoutParams(0, 130, 1f);
+        lpLeft.setMargins(0, 0, 8, 0);
+        btnLeftEye.setLayoutParams(lpLeft);
+        topTabs.addView(btnLeftEye);
+
+        btnRightEye = new Button(this);
+        btnRightEye.setText("RIGHT EYE (GREEN)");
+        btnRightEye.setTextSize(14f);
+        btnRightEye.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams lpRight = new LinearLayout.LayoutParams(0, 130, 1f);
+        lpRight.setMargins(8, 0, 0, 0);
+        btnRightEye.setLayoutParams(lpRight);
+        topTabs.addView(btnRightEye);
+
+        root.addView(topTabs);
+
+        // 2. Sub Tabs
+        LinearLayout subTabs = new LinearLayout(this);
+        subTabs.setOrientation(LinearLayout.HORIZONTAL);
+        subTabs.setPadding(16, 0, 16, 8);
+        subTabs.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        btnSubToday = new Button(this);
+        btnSubToday.setText("TODAY'S SCHEDULE");
+        btnSubToday.setTextSize(13f);
+        btnSubToday.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams lpSub1 = new LinearLayout.LayoutParams(0, 110, 1f);
+        lpSub1.setMargins(0, 0, 6, 0);
+        btnSubToday.setLayoutParams(lpSub1);
+        subTabs.addView(btnSubToday);
+
+        btnSubDashboard = new Button(this);
+        btnSubDashboard.setText("MEDICATION DASHBOARD");
+        btnSubDashboard.setTextSize(13f);
+        btnSubDashboard.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams lpSub2 = new LinearLayout.LayoutParams(0, 110, 1f);
+        lpSub2.setMargins(6, 0, 0, 0);
+        btnSubDashboard.setLayoutParams(lpSub2);
+        subTabs.addView(btnSubDashboard);
+
+        root.addView(subTabs);
+
+        // 3. Date Navigation Row
+        dateNavLayout = new LinearLayout(this);
+        dateNavLayout.setOrientation(LinearLayout.HORIZONTAL);
+        dateNavLayout.setGravity(Gravity.CENTER_VERTICAL);
+        dateNavLayout.setPadding(16, 4, 16, 8);
+        dateNavLayout.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button btnPrevDate = new Button(this);
+        btnPrevDate.setText("<");
+        btnPrevDate.setTextSize(18f);
+        btnPrevDate.setTypeface(Typeface.DEFAULT_BOLD);
+        btnPrevDate.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E0E0E0")));
+        btnPrevDate.setTextColor(Color.parseColor("#212121"));
+        LinearLayout.LayoutParams lpPrev = new LinearLayout.LayoutParams(120, 100);
+        btnPrevDate.setLayoutParams(lpPrev);
+        btnPrevDate.setOnClickListener(v -> {
+            selectedDateStr = DateUtils.addDaysToDate(selectedDateStr, -1);
+            refreshView();
+        });
+        dateNavLayout.addView(btnPrevDate);
+
+        tvDateDisplay = new TextView(this);
+        tvDateDisplay.setTextSize(16f);
+        tvDateDisplay.setTypeface(Typeface.DEFAULT_BOLD);
+        tvDateDisplay.setGravity(Gravity.CENTER);
+        tvDateDisplay.setTextColor(Color.parseColor("#212121"));
+        tvDateDisplay.setBackgroundColor(Color.parseColor("#ECEFF1"));
+        tvDateDisplay.setPadding(12, 16, 12, 16);
+        LinearLayout.LayoutParams lpDate = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpDate.setMargins(8, 0, 8, 0);
+        tvDateDisplay.setLayoutParams(lpDate);
+        tvDateDisplay.setOnClickListener(v -> showDatePicker());
+        dateNavLayout.addView(tvDateDisplay);
+
+        Button btnNextDate = new Button(this);
+        btnNextDate.setText(">");
+        btnNextDate.setTextSize(18f);
+        btnNextDate.setTypeface(Typeface.DEFAULT_BOLD);
+        btnNextDate.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E0E0E0")));
+        btnNextDate.setTextColor(Color.parseColor("#212121"));
+        LinearLayout.LayoutParams lpNext = new LinearLayout.LayoutParams(120, 100);
+        btnNextDate.setLayoutParams(lpNext);
+        btnNextDate.setOnClickListener(v -> {
+            selectedDateStr = DateUtils.addDaysToDate(selectedDateStr, 1);
+            refreshView();
+        });
+        dateNavLayout.addView(btnNextDate);
+
+        root.addView(dateNavLayout);
+
+        // 4. Scrollable Container for Cards
+        ScrollView scrollView = new ScrollView(this);
+        LinearLayout.LayoutParams lpScroll = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        scrollView.setLayoutParams(lpScroll);
+
+        contentContainer = new LinearLayout(this);
+        contentContainer.setOrientation(LinearLayout.VERTICAL);
+        contentContainer.setPadding(16, 12, 16, 12);
+        contentContainer.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        scrollView.addView(contentContainer);
+
+        root.addView(scrollView);
+
+        // 5. Bottom Add Button (130px senior height)
+        btnAddDrop = new Button(this);
+        btnAddDrop.setText("+ ADD EYE DROP");
+        btnAddDrop.setTextSize(15f);
+        btnAddDrop.setTypeface(Typeface.DEFAULT_BOLD);
+        btnAddDrop.setTextColor(Color.WHITE);
+        btnAddDrop.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#1565C0")));
+        LinearLayout.LayoutParams lpAdd = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 130);
+        lpAdd.setMargins(16, 8, 16, 16);
+        btnAddDrop.setLayoutParams(lpAdd);
+        btnAddDrop.setOnClickListener(v -> showAddEyeDropDialog());
+
+        root.addView(btnAddDrop);
+
+        setContentView(root);
     }
 
     private void setupTopTabs() {
@@ -131,23 +265,6 @@ public class MainActivity extends AppCompatActivity {
             updateTabColors();
             refreshView();
         });
-    }
-
-    private void setupDateNavigation() {
-        Button btnPrevDate = findViewById(R.id.btnPrevDate);
-        Button btnNextDate = findViewById(R.id.btnNextDate);
-
-        btnPrevDate.setOnClickListener(v -> {
-            selectedDateStr = DateUtils.addDaysToDate(selectedDateStr, -1);
-            refreshView();
-        });
-
-        btnNextDate.setOnClickListener(v -> {
-            selectedDateStr = DateUtils.addDaysToDate(selectedDateStr, 1);
-            refreshView();
-        });
-
-        tvDateDisplay.setOnClickListener(v -> showDatePicker());
     }
 
     private void showDatePicker() {
@@ -184,16 +301,18 @@ public class MainActivity extends AppCompatActivity {
         if (currentSubView == 0) {
             btnSubToday.setBackgroundTintList(ColorStateList.valueOf(primaryEyeColor));
             btnSubToday.setTextColor(Color.WHITE);
-            btnSubDashboard.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#F5F5F5")));
+            btnSubDashboard.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#EEEEEE")));
             btnSubDashboard.setTextColor(Color.parseColor("#424242"));
             dateNavLayout.setVisibility(View.VISIBLE);
         } else {
             btnSubDashboard.setBackgroundTintList(ColorStateList.valueOf(primaryEyeColor));
             btnSubDashboard.setTextColor(Color.WHITE);
-            btnSubToday.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#F5F5F5")));
+            btnSubToday.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#EEEEEE")));
             btnSubToday.setTextColor(Color.parseColor("#424242"));
             dateNavLayout.setVisibility(View.GONE);
         }
+
+        btnAddDrop.setBackgroundTintList(ColorStateList.valueOf(primaryEyeColor));
     }
 
     private void refreshView() {
@@ -212,7 +331,7 @@ public class MainActivity extends AppCompatActivity {
 
         if (items.isEmpty()) {
             TextView tvEmpty = new TextView(this);
-            tvEmpty.setText("No eye drops scheduled for this date.\n\nTap '+ ADD EYE DROP' to add your prescription.");
+            tvEmpty.setText("No eye drops scheduled for this date.\n\nTap '+ ADD EYE DROP' below to add your prescription.");
             tvEmpty.setTextSize(16f);
             tvEmpty.setGravity(Gravity.CENTER);
             tvEmpty.setTextColor(Color.parseColor("#757575"));
@@ -298,7 +417,7 @@ public class MainActivity extends AppCompatActivity {
         tvPhase.setPadding(0, 0, 0, 16);
         card.addView(tvPhase);
 
-        // Action Buttons: Large and Senior-Friendly (130px height)
+        // Action Buttons: Senior-Friendly (130px height)
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -375,7 +494,7 @@ public class MainActivity extends AppCompatActivity {
         bg.setStroke(2, Color.parseColor("#E0E0E0"));
         card.setBackground(bg);
 
-        // Header: Name
+        // Bottle Name
         TextView tvName = new TextView(this);
         tvName.setText(med.name);
         tvName.setTextSize(20f);
@@ -391,7 +510,7 @@ public class MainActivity extends AppCompatActivity {
         tvType.setPadding(0, 4, 0, 2);
         card.addView(tvType);
 
-        // Date Range
+        // Schedule Dates
         TextView tvDates = new TextView(this);
         tvDates.setText("Schedule: " + med.overallStartDate + " to " + med.overallEndDate + " (" + med.durationDays + " days)");
         tvDates.setTextSize(13f);
@@ -417,7 +536,7 @@ public class MainActivity extends AppCompatActivity {
             card.addView(tvTimes);
         }
 
-        // Action Buttons Row: [ ✎ Edit Timings ] and [ ✕ Remove ]
+        // Action Buttons Row: [ ✎ EDIT TIMINGS ] and [ ✕ REMOVE ]
         LinearLayout btnRow = new LinearLayout(this);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -460,11 +579,6 @@ public class MainActivity extends AppCompatActivity {
 
         card.addView(btnRow);
         return card;
-    }
-
-    private void setupAddButton() {
-        Button btnAdd = findViewById(R.id.btnAddDrop);
-        btnAdd.setOnClickListener(v -> showAddEyeDropDialog());
     }
 
     private void showAddEyeDropDialog() {
@@ -842,3 +956,5 @@ public class MainActivity extends AppCompatActivity {
     }
 }
 EOF
+
+echo "✓ MainActivity UI generated without XML ID dependencies."
