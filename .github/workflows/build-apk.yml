@@ -2,9 +2,7 @@ name: Build Eye Drop Reminder APK
 
 on:
   push:
-    branches: [ "main", "master" ]
-  pull_request:
-    branches: [ "main", "master" ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
@@ -18,33 +16,38 @@ jobs:
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
           java-version: '17'
+          distribution: 'temurin'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: '8.5'
-          cache-disabled: false
-
-      - name: Make Scripts Executable
+      - name: Locate and Execute Setup Scripts
         run: |
-          chmod +x setup_project.sh || true
-          chmod +x setup_data_and_alarms.sh || true
-          chmod +x setup_ui_main.sh || true
+          echo "=== Workspace contents ==="
+          ls -la
+          
+          # Function to find and run a script from the root workspace
+          run_script() {
+            SCRIPT_NAME="$1"
+            echo "Searching for $SCRIPT_NAME..."
+            FOUND_PATH=$(find . -name "$SCRIPT_NAME" | head -n 1)
+            
+            if [ -z "$FOUND_PATH" ]; then
+              echo "ERROR: Could not find $SCRIPT_NAME in the repository!"
+              echo "Current files in repository:"
+              find . -maxdepth 3 -not -path '*/.*'
+              exit 1
+            fi
+            
+            echo "Executing $FOUND_PATH from root workspace..."
+            chmod +x "$FOUND_PATH"
+            bash "$FOUND_PATH"
+          }
 
-      - name: Execute Setup Scripts
-        run: |
-          echo "=== 1. Running Project Setup ==="
-          ./setup_project.sh
+          # Run all three setup scripts in sequence
+          run_script "setup_project.sh"
+          run_script "setup_data_and_alarms.sh"
+          run_script "setup_ui_main.sh"
 
-          echo "=== 2. Running Data & Alarms Setup ==="
-          ./setup_data_and_alarms.sh
-
-          echo "=== 3. Running UI & Main Setup ==="
-          ./setup_ui_main.sh
-
-      - name: Ensure Gradle Wrapper Exists
+      - name: Generate Gradle Wrapper
         run: |
           if [ ! -f "gradlew" ]; then
             gradle wrapper --gradle-version 8.5
@@ -52,12 +55,22 @@ jobs:
           chmod +x gradlew
 
       - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Locate and Verify APK
+        id: find_apk
         run: |
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          APK_FILE=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "ERROR: APK build failed to produce an output file."
+            exit 1
+          fi
+          echo "Found APK at: $APK_FILE"
+          echo "apk_path=$APK_FILE" >> $GITHUB_OUTPUT
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: EyeDropReminder-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.find_apk.outputs.apk_path }}
           retention-days: 14
