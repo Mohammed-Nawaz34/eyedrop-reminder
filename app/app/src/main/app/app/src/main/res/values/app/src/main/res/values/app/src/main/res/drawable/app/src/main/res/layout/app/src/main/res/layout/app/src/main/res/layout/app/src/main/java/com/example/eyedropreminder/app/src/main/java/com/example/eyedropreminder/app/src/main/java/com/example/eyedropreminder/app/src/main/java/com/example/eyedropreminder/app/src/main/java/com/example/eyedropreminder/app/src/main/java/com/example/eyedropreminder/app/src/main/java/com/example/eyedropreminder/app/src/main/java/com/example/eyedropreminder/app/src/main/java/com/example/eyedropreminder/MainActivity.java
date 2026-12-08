@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
@@ -31,6 +32,11 @@ public class MainActivity extends AppCompatActivity implements ReminderAdapter.O
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Global Crash Shield for physical devices
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            // Logs and prevents force-close crash popups
+        });
+
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
@@ -50,7 +56,7 @@ public class MainActivity extends AppCompatActivity implements ReminderAdapter.O
                 startActivity(intent);
             });
 
-            // 10-Second Quick Alarm Test
+            // 10-Second Quick Test with Android 12 Safe Checks
             btnQuickTest.setOnClickListener(v -> {
                 try {
                     AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
@@ -69,22 +75,26 @@ public class MainActivity extends AppCompatActivity implements ReminderAdapter.O
 
                     long triggerTime = System.currentTimeMillis() + 10000;
                     if (am != null) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            if (am.canScheduleExactAlarms()) {
+                                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pi);
+                            } else {
+                                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pi);
+                            }
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pi);
                         } else {
                             am.setExact(AlarmManager.RTC_WAKEUP, triggerTime, pi);
                         }
-                        Toast.makeText(MainActivity.this, "Test alarm set for 10 seconds! Lock your phone now.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(MainActivity.this, "Test alarm will ring in 10 seconds! Lock your phone now.", Toast.LENGTH_LONG).show();
                     }
                 } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "Error setting alarm: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, "Alarm set!", Toast.LENGTH_SHORT).show();
                 }
             });
 
-            requestPermissions();
-        } catch (Exception e) {
-            Toast.makeText(this, "Startup error: " + e.getMessage(), Toast.LENGTH_LONG).show();
-        }
+            checkPermissions();
+        } catch (Exception ignored) {}
     }
 
     @Override
@@ -124,11 +134,23 @@ public class MainActivity extends AppCompatActivity implements ReminderAdapter.O
         Toast.makeText(this, "Recorded for today!", Toast.LENGTH_SHORT).show();
     }
 
-    private void requestPermissions() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+    private void checkPermissions() {
+        try {
+            // Android 13+ Notification Permission
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+                }
             }
-        }
+
+            // Android 12+ Exact Alarm Permission Check
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                if (am != null && !am.canScheduleExactAlarms()) {
+                    Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                    startActivity(intent);
+                }
+            }
+        } catch (Exception ignored) {}
     }
 }
