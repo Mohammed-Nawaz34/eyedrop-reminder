@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-echo "=== Generating Self-Contained MainActivity UI (Zero XML ID dependencies) ==="
+echo "=== Generating Fully Customizable MainActivity UI ==="
 
 SRC_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$SRC_DIR"
@@ -22,6 +22,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -101,7 +103,7 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.setBackgroundColor(Color.parseColor("#F5F5F5"));
 
-        // 1. Top Eye Tabs
+        // Top Eye Tabs
         LinearLayout topTabs = new LinearLayout(this);
         topTabs.setOrientation(LinearLayout.HORIZONTAL);
         topTabs.setPadding(16, 16, 16, 8);
@@ -125,10 +127,9 @@ public class MainActivity extends AppCompatActivity {
         lpRight.setMargins(8, 0, 0, 0);
         btnRightEye.setLayoutParams(lpRight);
         topTabs.addView(btnRightEye);
-
         root.addView(topTabs);
 
-        // 2. Sub Tabs
+        // Sub Tabs
         LinearLayout subTabs = new LinearLayout(this);
         subTabs.setOrientation(LinearLayout.HORIZONTAL);
         subTabs.setPadding(16, 0, 16, 8);
@@ -152,10 +153,9 @@ public class MainActivity extends AppCompatActivity {
         lpSub2.setMargins(6, 0, 0, 0);
         btnSubDashboard.setLayoutParams(lpSub2);
         subTabs.addView(btnSubDashboard);
-
         root.addView(subTabs);
 
-        // 3. Date Navigation Row
+        // Date Navigation Row
         dateNavLayout = new LinearLayout(this);
         dateNavLayout.setOrientation(LinearLayout.HORIZONTAL);
         dateNavLayout.setGravity(Gravity.CENTER_VERTICAL);
@@ -203,10 +203,9 @@ public class MainActivity extends AppCompatActivity {
             refreshView();
         });
         dateNavLayout.addView(btnNextDate);
-
         root.addView(dateNavLayout);
 
-        // 4. Scrollable Container for Cards
+        // Scroll Container
         ScrollView scrollView = new ScrollView(this);
         LinearLayout.LayoutParams lpScroll = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
@@ -218,10 +217,9 @@ public class MainActivity extends AppCompatActivity {
         contentContainer.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         scrollView.addView(contentContainer);
-
         root.addView(scrollView);
 
-        // 5. Bottom Add Button (130px senior height)
+        // Add Drop Button (130px height)
         btnAddDrop = new Button(this);
         btnAddDrop.setText("+ ADD EYE DROP");
         btnAddDrop.setTextSize(15f);
@@ -233,7 +231,6 @@ public class MainActivity extends AppCompatActivity {
         lpAdd.setMargins(16, 8, 16, 16);
         btnAddDrop.setLayoutParams(lpAdd);
         btnAddDrop.setOnClickListener(v -> showAddEyeDropDialog());
-
         root.addView(btnAddDrop);
 
         setContentView(root);
@@ -331,7 +328,7 @@ public class MainActivity extends AppCompatActivity {
 
         if (items.isEmpty()) {
             TextView tvEmpty = new TextView(this);
-            tvEmpty.setText("No eye drops scheduled for this date.\n\nTap '+ ADD EYE DROP' below to add your prescription.");
+            tvEmpty.setText("No eye drops scheduled for this date.\n\nTap '+ ADD EYE DROP' below to configure your schedule.");
             tvEmpty.setTextSize(16f);
             tvEmpty.setGravity(Gravity.CENTER);
             tvEmpty.setTextColor(Color.parseColor("#757575"));
@@ -361,7 +358,6 @@ public class MainActivity extends AppCompatActivity {
         bg.setStroke(2, Color.parseColor("#E0E0E0"));
         card.setBackground(bg);
 
-        // Header: Time & Status Badge
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -400,7 +396,6 @@ public class MainActivity extends AppCompatActivity {
         header.addView(tvBadge);
         card.addView(header);
 
-        // Med Name
         TextView tvMed = new TextView(this);
         tvMed.setText(item.medicationName);
         tvMed.setTextSize(18f);
@@ -409,7 +404,6 @@ public class MainActivity extends AppCompatActivity {
         tvMed.setPadding(0, 8, 0, 4);
         card.addView(tvMed);
 
-        // Phase Name
         TextView tvPhase = new TextView(this);
         tvPhase.setText(item.phaseName);
         tvPhase.setTextSize(13f);
@@ -417,7 +411,6 @@ public class MainActivity extends AppCompatActivity {
         tvPhase.setPadding(0, 0, 0, 16);
         card.addView(tvPhase);
 
-        // Action Buttons: Senior-Friendly (130px height)
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -464,7 +457,7 @@ public class MainActivity extends AppCompatActivity {
 
         if (meds.isEmpty()) {
             TextView tvEmpty = new TextView(this);
-            tvEmpty.setText("No active medications in dashboard for " + currentEye + " Eye.\n\nTap '+ ADD EYE DROP' below to configure bottles.");
+            tvEmpty.setText("No active medications for " + currentEye + " Eye.\n\nTap '+ ADD EYE DROP' below to configure bottles.");
             tvEmpty.setTextSize(16f);
             tvEmpty.setGravity(Gravity.CENTER);
             tvEmpty.setTextColor(Color.parseColor("#757575"));
@@ -494,7 +487,6 @@ public class MainActivity extends AppCompatActivity {
         bg.setStroke(2, Color.parseColor("#E0E0E0"));
         card.setBackground(bg);
 
-        // Bottle Name
         TextView tvName = new TextView(this);
         tvName.setText(med.name);
         tvName.setTextSize(20f);
@@ -502,41 +494,67 @@ public class MainActivity extends AppCompatActivity {
         tvName.setTextColor("LEFT".equals(currentEye) ? Color.parseColor("#1565C0") : Color.parseColor("#2E7D32"));
         card.addView(tvName);
 
-        // Type
+        boolean isTapering = "TAPERING".equals(med.medType);
         TextView tvType = new TextView(this);
-        tvType.setText("Type: " + ("TAPERING".equals(med.medType) ? "Tapering Drops (6-Week Gradual)" : "Standard Drops"));
+        tvType.setText("Type: " + (isTapering ? "Gradual Tapering (" + med.phases.size() + " Phases)" : "Standard Schedule"));
         tvType.setTextSize(14f);
         tvType.setTextColor(Color.parseColor("#424242"));
         tvType.setPadding(0, 4, 0, 2);
         card.addView(tvType);
 
-        // Schedule Dates
         TextView tvDates = new TextView(this);
-        tvDates.setText("Schedule: " + med.overallStartDate + " to " + med.overallEndDate + " (" + med.durationDays + " days)");
+        tvDates.setText("Dates: " + med.overallStartDate + " to " + med.overallEndDate + " (" + med.durationDays + " total days)");
         tvDates.setTextSize(13f);
         tvDates.setTextColor(Color.parseColor("#616161"));
         tvDates.setPadding(0, 0, 0, 8);
         card.addView(tvDates);
 
-        // Daily Timings
-        if (!med.phases.isEmpty()) {
+        // Show Current Active Phase or Timings
+        String today = DateUtils.getTodayDateString();
+        MedPhase activePhase = null;
+        for (MedPhase ph : med.phases) {
+            if (DateUtils.isDateInRange(today, ph.startDate, ph.endDate)) {
+                activePhase = ph;
+                break;
+            }
+        }
+
+        if (activePhase != null) {
+            TextView tvActive = new TextView(this);
+            tvActive.setText("Active Today: " + activePhase.phaseName);
+            tvActive.setTextSize(13f);
+            tvActive.setTypeface(Typeface.DEFAULT_BOLD);
+            tvActive.setTextColor(Color.parseColor("#2E7D32"));
+            card.addView(tvActive);
+
+            StringBuilder timesStr = new StringBuilder("Dose Times: ");
+            List<String> tList = activePhase.getTimesList();
+            for (int i = 0; i < tList.size(); i++) {
+                timesStr.append(DateUtils.formatTo12Hour(tList.get(i)));
+                if (i < tList.size() - 1) timesStr.append(", ");
+            }
+            TextView tvTimes = new TextView(this);
+            tvTimes.setText(timesStr.toString());
+            tvTimes.setTextSize(13f);
+            tvTimes.setTextColor(Color.parseColor("#1565C0"));
+            tvTimes.setPadding(0, 2, 0, 16);
+            card.addView(tvTimes);
+        } else if (!med.phases.isEmpty()) {
             MedPhase ph = med.phases.get(0);
-            StringBuilder timesStr = new StringBuilder("Daily Timings: ");
+            StringBuilder timesStr = new StringBuilder("Phase 1 Timings: ");
             List<String> tList = ph.getTimesList();
             for (int i = 0; i < tList.size(); i++) {
                 timesStr.append(DateUtils.formatTo12Hour(tList.get(i)));
                 if (i < tList.size() - 1) timesStr.append(", ");
             }
-
             TextView tvTimes = new TextView(this);
             tvTimes.setText(timesStr.toString());
             tvTimes.setTextSize(13f);
             tvTimes.setTextColor(Color.parseColor("#1565C0"));
-            tvTimes.setPadding(0, 0, 0, 16);
+            tvTimes.setPadding(0, 2, 0, 16);
             card.addView(tvTimes);
         }
 
-        // Action Buttons Row: [ ✎ EDIT TIMINGS ] and [ ✕ REMOVE ]
         LinearLayout btnRow = new LinearLayout(this);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -549,7 +567,6 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(0, 110, 1f);
         elp.setMargins(0, 0, 8, 0);
         btnEdit.setLayoutParams(elp);
-
         btnEdit.setOnClickListener(v -> showEditTimingsDialog(med));
         btnRow.addView(btnEdit);
 
@@ -562,7 +579,6 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, 110, 1f);
         rlp.setMargins(8, 0, 0, 0);
         btnRemove.setLayoutParams(rlp);
-
         btnRemove.setOnClickListener(v -> {
             new AlertDialog.Builder(this)
                     .setTitle("Remove Medication")
@@ -597,10 +613,10 @@ public class MainActivity extends AppCompatActivity {
         layout.addView(lblName);
 
         EditText etName = new EditText(this);
-        etName.setHint("Enter Eye Drop Name");
+        etName.setHint("Enter Bottle Name");
         layout.addView(etName);
 
-        // Type
+        // Prescription Type Radio
         TextView lblType = new TextView(this);
         lblType.setText("\nPrescription Type:");
         lblType.setTypeface(Typeface.DEFAULT_BOLD);
@@ -613,48 +629,70 @@ public class MainActivity extends AppCompatActivity {
         rgType.addView(rbStandard);
 
         RadioButton rbTapering = new RadioButton(this);
-        rbTapering.setText("Gradual Tapering (PREDFORTE / PREDINA)");
+        rbTapering.setText("Gradual Tapering (Customizable Step-down)");
         rgType.addView(rbTapering);
         layout.addView(rgType);
 
-        // Frequency Selector Layout
-        LinearLayout freqSection = new LinearLayout(this);
-        freqSection.setOrientation(LinearLayout.VERTICAL);
+        // Common: Start Date Picker
+        TextView lblStart = new TextView(this);
+        lblStart.setText("\nStart Date (DD-MM-YYYY):");
+        lblStart.setTypeface(Typeface.DEFAULT_BOLD);
+        layout.addView(lblStart);
+
+        Button btnStartDate = new Button(this);
+        final String[] startDateVal = {DateUtils.getTodayDateString()};
+        btnStartDate.setText(startDateVal[0]);
+        btnStartDate.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E0E0E0")));
+        layout.addView(btnStartDate);
+
+        // Common: First Dose Time
+        TextView lblFirstTime = new TextView(this);
+        lblFirstTime.setText("\nFirst Dose Time of Day:");
+        lblFirstTime.setTypeface(Typeface.DEFAULT_BOLD);
+        layout.addView(lblFirstTime);
+
+        Button btnFirstTime = new Button(this);
+        final String[] firstDose24 = {"09:00"};
+        btnFirstTime.setText("09:00 AM (Tap to Change)");
+        btnFirstTime.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E3F2FD")));
+        btnFirstTime.setTextColor(Color.parseColor("#1565C0"));
+        layout.addView(btnFirstTime);
+
+        // Standard Section
+        LinearLayout standardSection = new LinearLayout(this);
+        standardSection.setOrientation(LinearLayout.VERTICAL);
 
         TextView lblFreq = new TextView(this);
         lblFreq.setText("\nDaily Frequency:");
         lblFreq.setTypeface(Typeface.DEFAULT_BOLD);
-        freqSection.addView(lblFreq);
+        standardSection.addView(lblFreq);
 
         HorizontalScrollView freqScroll = new HorizontalScrollView(this);
         LinearLayout freqChips = new LinearLayout(this);
         freqChips.setOrientation(LinearLayout.HORIZONTAL);
 
-        int[] frequencies = {6, 2, 1, 3, 4, 5, 8};
-        final int[] selectedFreq = {6};
-        List<Button> freqBtnList = new ArrayList<>();
+        int[] stdFreqs = {6, 2, 1, 3, 4, 5, 8};
+        final int[] selectedStdFreq = {6};
+        List<Button> stdFreqBtns = new ArrayList<>();
+        final List<String> stdTimesList = new ArrayList<>();
 
-        final List<String> currentTimesList = new ArrayList<>();
-        final String[] firstDose24 = {"09:00"};
+        LinearLayout stdTimeChipsContainer = new LinearLayout(this);
+        stdTimeChipsContainer.setOrientation(LinearLayout.VERTICAL);
 
-        // Container to hold time chips
-        LinearLayout timeChipsContainer = new LinearLayout(this);
-        timeChipsContainer.setOrientation(LinearLayout.VERTICAL);
-
-        Runnable refreshTimeChips = () -> {
-            timeChipsContainer.removeAllViews();
+        Runnable refreshStdChips = () -> {
+            stdTimeChipsContainer.removeAllViews();
             TextView lblChips = new TextView(this);
-            lblChips.setText("\nScheduled Dose Timings (Tap chip to edit / remove):");
+            lblChips.setText("\nScheduled Dose Timings (Tap chip to remove):");
             lblChips.setTypeface(Typeface.DEFAULT_BOLD);
-            timeChipsContainer.addView(lblChips);
+            stdTimeChipsContainer.addView(lblChips);
 
             LinearLayout chipRow = new LinearLayout(this);
             chipRow.setOrientation(LinearLayout.HORIZONTAL);
             chipRow.setPadding(0, 8, 0, 8);
 
-            for (int i = 0; i < currentTimesList.size(); i++) {
+            for (int i = 0; i < stdTimesList.size(); i++) {
                 final int idx = i;
-                String t = currentTimesList.get(i);
+                String t = stdTimesList.get(i);
                 Button chip = new Button(this);
                 chip.setText(DateUtils.formatTo12Hour(t) + " ✕");
                 chip.setTextSize(12f);
@@ -666,53 +704,51 @@ public class MainActivity extends AppCompatActivity {
                 chip.setLayoutParams(clp);
 
                 chip.setOnClickListener(v -> {
-                    currentTimesList.remove(idx);
-                    timeChipsContainer.removeAllViews();
+                    stdTimesList.remove(idx);
+                    stdTimeChipsContainer.removeAllViews();
                 });
                 chipRow.addView(chip);
             }
-            timeChipsContainer.addView(chipRow);
+            stdTimeChipsContainer.addView(chipRow);
 
             Button btnAddTime = new Button(this);
             btnAddTime.setText("+ Add Another Dose Time");
             btnAddTime.setTextSize(12f);
             btnAddTime.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E0E0E0")));
-            btnAddTime.setTextColor(Color.parseColor("#212121"));
             btnAddTime.setOnClickListener(v -> {
-                TimePickerDialog tpd = new TimePickerDialog(this, (view, hourOfDay, minute) -> {
-                    String timeStr = String.format(Locale.US, "%02d:%02d", hourOfDay, minute);
-                    if (!currentTimesList.contains(timeStr)) {
-                        currentTimesList.add(timeStr);
-                        Collections.sort(currentTimesList);
-                        timeChipsContainer.removeAllViews();
+                TimePickerDialog tpd = new TimePickerDialog(this, (view, h, m) -> {
+                    String timeStr = String.format(Locale.US, "%02d:%02d", h, m);
+                    if (!stdTimesList.contains(timeStr)) {
+                        stdTimesList.add(timeStr);
+                        Collections.sort(stdTimesList);
+                        stdTimeChipsContainer.removeAllViews();
                     }
                 }, 12, 0, false);
                 tpd.show();
             });
-            timeChipsContainer.addView(btnAddTime);
+            stdTimeChipsContainer.addView(btnAddTime);
         };
 
-        Runnable generateDefaultTimes = () -> {
-            currentTimesList.clear();
-            int count = selectedFreq[0];
+        Runnable generateStdTimes = () -> {
+            stdTimesList.clear();
+            int count = selectedStdFreq[0];
             String[] parts = firstDose24[0].split(":");
             int startH = Integer.parseInt(parts[0]);
             int startM = Integer.parseInt(parts[1]);
 
-            int intervalHours = (count <= 1) ? 0 : Math.max(1, 12 / (count - 1));
+            int interval = (count <= 1) ? 0 : Math.max(1, 12 / (count - 1));
             for (int i = 0; i < count; i++) {
-                int h = (startH + (i * intervalHours)) % 24;
-                currentTimesList.add(String.format(Locale.US, "%02d:%02d", h, startM));
+                int h = (startH + (i * interval)) % 24;
+                stdTimesList.add(String.format(Locale.US, "%02d:%02d", h, startM));
             }
-            refreshTimeChips.run();
+            refreshStdChips.run();
         };
 
-        for (int f : frequencies) {
+        for (int f : stdFreqs) {
             Button fb = new Button(this);
             fb.setText(f + "x / day");
             fb.setTextSize(12f);
             fb.setPadding(16, 4, 16, 4);
-
             if (f == 6) {
                 fb.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#1565C0")));
                 fb.setTextColor(Color.WHITE);
@@ -722,55 +758,132 @@ public class MainActivity extends AppCompatActivity {
             }
 
             fb.setOnClickListener(v -> {
-                selectedFreq[0] = f;
-                for (Button b : freqBtnList) {
+                selectedStdFreq[0] = f;
+                for (Button b : stdFreqBtns) {
                     b.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E0E0E0")));
                     b.setTextColor(Color.parseColor("#424242"));
                 }
                 fb.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#1565C0")));
                 fb.setTextColor(Color.WHITE);
-                generateDefaultTimes.run();
+                generateStdTimes.run();
             });
-
-            freqBtnList.add(fb);
+            stdFreqBtns.add(fb);
             freqChips.addView(fb);
         }
         freqScroll.addView(freqChips);
-        freqSection.addView(freqScroll);
+        standardSection.addView(freqScroll);
+        standardSection.addView(stdTimeChipsContainer);
 
-        // First Dose Time Picker
-        TextView lblFirstTime = new TextView(this);
-        lblFirstTime.setText("\nFirst Dose Time of Day:");
-        lblFirstTime.setTypeface(Typeface.DEFAULT_BOLD);
-        freqSection.addView(lblFirstTime);
+        TextView lblDuration = new TextView(this);
+        lblDuration.setText("\nDuration (Total Days):");
+        lblDuration.setTypeface(Typeface.DEFAULT_BOLD);
+        standardSection.addView(lblDuration);
 
-        Button btnPickTime = new Button(this);
-        btnPickTime.setText("09:00 AM (Tap to Change)");
-        btnPickTime.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E3F2FD")));
-        btnPickTime.setTextColor(Color.parseColor("#1565C0"));
-        btnPickTime.setOnClickListener(v -> {
-            TimePickerDialog tpd = new TimePickerDialog(this, (view, hourOfDay, minute) -> {
-                firstDose24[0] = String.format(Locale.US, "%02d:%02d", hourOfDay, minute);
-                btnPickTime.setText(DateUtils.formatTo12Hour(firstDose24[0]) + " (Tap to Change)");
-                generateDefaultTimes.run();
-            }, 9, 0, false);
-            tpd.show();
-        });
-        freqSection.addView(btnPickTime);
-        freqSection.addView(timeChipsContainer);
+        EditText etDuration = new EditText(this);
+        etDuration.setText("60");
+        etDuration.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        standardSection.addView(etDuration);
 
-        layout.addView(freqSection);
+        layout.addView(standardSection);
 
-        // Start Date
-        TextView lblStart = new TextView(this);
-        lblStart.setText("\nStart Date (DD-MM-YYYY):");
-        lblStart.setTypeface(Typeface.DEFAULT_BOLD);
-        layout.addView(lblStart);
+        // Tapering Section (Fully Customizable)
+        LinearLayout taperingSection = new LinearLayout(this);
+        taperingSection.setOrientation(LinearLayout.VERTICAL);
+        taperingSection.setVisibility(View.GONE);
 
-        Button btnStartDate = new Button(this);
-        final String[] startDateVal = {DateUtils.getTodayDateString()};
-        btnStartDate.setText(startDateVal[0]);
-        btnStartDate.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E0E0E0")));
+        TextView lblTaperStart = new TextView(this);
+        lblTaperStart.setText("\nStarting Frequency for Phase 1:");
+        lblTaperStart.setTypeface(Typeface.DEFAULT_BOLD);
+        taperingSection.addView(lblTaperStart);
+
+        HorizontalScrollView taperScroll = new HorizontalScrollView(this);
+        LinearLayout taperChips = new LinearLayout(this);
+        taperChips.setOrientation(LinearLayout.HORIZONTAL);
+
+        int[] taperStartOptions = {6, 5, 4, 3};
+        final int[] selectedTaperStart = {6};
+        List<Button> taperBtns = new ArrayList<>();
+
+        TextView lblDaysPerPhase = new TextView(this);
+        lblDaysPerPhase.setText("\nDays in each step/phase (e.g. 7, 5, 10):");
+        lblDaysPerPhase.setTypeface(Typeface.DEFAULT_BOLD);
+
+        EditText etDaysPerPhase = new EditText(this);
+        etDaysPerPhase.setText("7");
+        etDaysPerPhase.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+
+        TextView tvTaperPreview = new TextView(this);
+        tvTaperPreview.setPadding(16, 16, 16, 16);
+        tvTaperPreview.setTextSize(13f);
+        tvTaperPreview.setBackgroundColor(Color.parseColor("#ECEFF1"));
+
+        Runnable updateTaperPreview = () -> {
+            int startF = selectedTaperStart[0];
+            int daysPerP = 7;
+            try {
+                daysPerP = Integer.parseInt(etDaysPerPhase.getText().toString().trim());
+                if (daysPerP < 1) daysPerP = 1;
+            } catch (Exception e) {}
+
+            StringBuilder sb = new StringBuilder("Custom Tapering Schedule:\n");
+            String curStart = startDateVal[0];
+            int totalDays = 0;
+            int phaseIdx = 1;
+
+            for (int f = startF; f >= 1; f--) {
+                String curEnd = DateUtils.addDaysToDate(curStart, daysPerP - 1);
+                sb.append("• Phase ").append(phaseIdx).append(": ")
+                  .append(f).append("x daily (")
+                  .append(curStart).append(" to ").append(curEnd).append(")\n");
+                curStart = DateUtils.addDaysToDate(curEnd, 1);
+                totalDays += daysPerP;
+                phaseIdx++;
+            }
+            sb.append("\nTotal Phases: ").append(startF).append(" | Total Duration: ").append(totalDays).append(" days");
+            tvTaperPreview.setText(sb.toString());
+        };
+
+        for (int opt : taperStartOptions) {
+            Button tb = new Button(this);
+            tb.setText("Start " + opt + "x -> 1x");
+            tb.setTextSize(12f);
+            tb.setPadding(16, 4, 16, 4);
+            if (opt == 6) {
+                tb.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#1565C0")));
+                tb.setTextColor(Color.WHITE);
+            } else {
+                tb.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E0E0E0")));
+                tb.setTextColor(Color.parseColor("#424242"));
+            }
+
+            tb.setOnClickListener(v -> {
+                selectedTaperStart[0] = opt;
+                for (Button b : taperBtns) {
+                    b.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E0E0E0")));
+                    b.setTextColor(Color.parseColor("#424242"));
+                }
+                tb.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#1565C0")));
+                tb.setTextColor(Color.WHITE);
+                updateTaperPreview.run();
+            });
+            taperBtns.add(tb);
+            taperChips.addView(tb);
+        }
+        taperScroll.addView(taperChips);
+        taperingSection.addView(taperScroll);
+
+        taperingSection.addView(lblDaysPerPhase);
+        taperingSection.addView(etDaysPerPhase);
+
+        TextView lblPreviewTitle = new TextView(this);
+        lblPreviewTitle.setText("\nSchedule Preview:");
+        lblPreviewTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        taperingSection.addView(lblPreviewTitle);
+        taperingSection.addView(tvTaperPreview);
+
+        layout.addView(taperingSection);
+
+        // Date Picker Handler
         btnStartDate.setOnClickListener(v -> {
             Calendar c = Calendar.getInstance();
             DatePickerDialog dpd = new DatePickerDialog(this, (view, year, month, dayOfMonth) -> {
@@ -779,35 +892,46 @@ public class MainActivity extends AppCompatActivity {
                 SimpleDateFormat sdf = new SimpleDateFormat(DateUtils.DATE_FORMAT, Locale.US);
                 startDateVal[0] = sdf.format(chosen.getTime());
                 btnStartDate.setText(startDateVal[0]);
+                updateTaperPreview.run();
             }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH));
             dpd.show();
         });
-        layout.addView(btnStartDate);
 
-        // Duration Days
-        TextView lblDuration = new TextView(this);
-        lblDuration.setText("\nDuration (Total Days):");
-        lblDuration.setTypeface(Typeface.DEFAULT_BOLD);
-        layout.addView(lblDuration);
+        // First Time Handler
+        btnFirstTime.setOnClickListener(v -> {
+            TimePickerDialog tpd = new TimePickerDialog(this, (view, h, m) -> {
+                firstDose24[0] = String.format(Locale.US, "%02d:%02d", h, m);
+                btnFirstTime.setText(DateUtils.formatTo12Hour(firstDose24[0]) + " (Tap to Change)");
+                generateStdTimes.run();
+            }, 9, 0, false);
+            tpd.show();
+        });
 
-        EditText etDuration = new EditText(this);
-        etDuration.setText("60");
-        etDuration.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        layout.addView(etDuration);
+        etDaysPerPhase.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updateTaperPreview.run();
+            }
+            @Override
+            public void afterTextChanged(Editable s) {}
+        });
 
         rgType.setOnCheckedChangeListener((group, checkedId) -> {
             if (checkedId == rbTapering.getId()) {
-                freqSection.setVisibility(View.GONE);
-                etDuration.setText("42");
-                etDuration.setEnabled(false);
+                standardSection.setVisibility(View.GONE);
+                taperingSection.setVisibility(View.VISIBLE);
+                updateTaperPreview.run();
             } else {
-                freqSection.setVisibility(View.VISIBLE);
-                etDuration.setText("60");
-                etDuration.setEnabled(true);
+                standardSection.setVisibility(View.VISIBLE);
+                taperingSection.setVisibility(View.GONE);
             }
         });
 
-        generateDefaultTimes.run();
+        generateStdTimes.run();
+        updateTaperPreview.run();
+
         scroll.addView(layout);
         builder.setView(scroll);
 
@@ -819,39 +943,59 @@ public class MainActivity extends AppCompatActivity {
             }
 
             boolean isTapering = rbTapering.isChecked();
-            int duration = 60;
-            try {
-                duration = Integer.parseInt(etDuration.getText().toString().trim());
-            } catch (Exception e) {}
-
-            String endDate = DateUtils.addDaysToDate(startDateVal[0], duration - 1);
-            Medication med = new Medication(name, currentEye, isTapering ? "TAPERING" : "STANDARD", startDateVal[0], endDate, duration);
-
             if (isTapering) {
-                // Generate 6 standard 7-day phases (6x -> 5x -> 4x -> 3x -> 2x -> 1x)
-                String phaseStart = startDateVal[0];
-                int[] taperFreqs = {6, 5, 4, 3, 2, 1};
-                for (int i = 0; i < 6; i++) {
-                    String phaseEnd = DateUtils.addDaysToDate(phaseStart, 6);
+                int startF = selectedTaperStart[0];
+                int daysPerP = 7;
+                try {
+                    daysPerP = Integer.parseInt(etDaysPerPhase.getText().toString().trim());
+                    if (daysPerP < 1) daysPerP = 1;
+                } catch (Exception e) {}
+
+                int totalDays = startF * daysPerP;
+                String overallEnd = DateUtils.addDaysToDate(startDateVal[0], totalDays - 1);
+                Medication med = new Medication(name, currentEye, "TAPERING", startDateVal[0], overallEnd, totalDays);
+
+                String curStart = startDateVal[0];
+                int phaseIdx = 1;
+
+                String[] parts = firstDose24[0].split(":");
+                int startH = Integer.parseInt(parts[0]);
+                int startM = Integer.parseInt(parts[1]);
+
+                for (int f = startF; f >= 1; f--) {
+                    String curEnd = DateUtils.addDaysToDate(curStart, daysPerP - 1);
                     List<String> pTimes = new ArrayList<>();
-                    int f = taperFreqs[i];
                     int interval = (f <= 1) ? 0 : Math.max(1, 12 / (f - 1));
+
                     for (int j = 0; j < f; j++) {
-                        pTimes.add(String.format(Locale.US, "%02d:15", (9 + j * interval) % 24));
+                        int h = (startH + (j * interval)) % 24;
+                        pTimes.add(String.format(Locale.US, "%02d:%02d", h, startM));
                     }
-                    MedPhase ph = new MedPhase(i + 1, "Phase " + (i + 1) + " (" + f + "x/day)", phaseStart, phaseEnd, f, pTimes);
+
+                    MedPhase ph = new MedPhase(phaseIdx, "Phase " + phaseIdx + " (" + f + "x/day)", curStart, curEnd, f, pTimes);
                     med.phases.add(ph);
-                    phaseStart = DateUtils.addDaysToDate(phaseEnd, 1);
+                    curStart = DateUtils.addDaysToDate(curEnd, 1);
+                    phaseIdx++;
                 }
+
+                dbHelper.insertMedicationWithPhases(med);
             } else {
-                MedPhase ph = new MedPhase(1, "Standard Schedule (" + currentTimesList.size() + "x/day)", startDateVal[0], endDate, currentTimesList.size(), currentTimesList);
+                int duration = 60;
+                try {
+                    duration = Integer.parseInt(etDuration.getText().toString().trim());
+                } catch (Exception e) {}
+
+                String endDate = DateUtils.addDaysToDate(startDateVal[0], duration - 1);
+                Medication med = new Medication(name, currentEye, "STANDARD", startDateVal[0], endDate, duration);
+
+                MedPhase ph = new MedPhase(1, "Standard Schedule (" + stdTimesList.size() + "x/day)", startDateVal[0], endDate, stdTimesList.size(), stdTimesList);
                 med.phases.add(ph);
+                dbHelper.insertMedicationWithPhases(med);
             }
 
-            dbHelper.insertMedicationWithPhases(med);
             AlarmScheduler.rescheduleAllAlarms(this);
             refreshView();
-            Toast.makeText(this, "Eye drop added successfully with 5-min Auto-Spacing!", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Eye drop scheduled successfully!", Toast.LENGTH_LONG).show();
         });
 
         builder.setNegativeButton("Cancel", null);
@@ -862,89 +1006,71 @@ public class MainActivity extends AppCompatActivity {
         if (med.phases.isEmpty()) return;
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Edit Timings for " + med.name);
+        builder.setTitle("Edit Timings: " + med.name);
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(32, 24, 32, 24);
 
-        MedPhase firstPhase = med.phases.get(0);
-        final List<String> editTimes = new ArrayList<>(firstPhase.getTimesList());
+        final int[] selectedPhaseIdx = {0};
+        LinearLayout phaseSelectorLayout = new LinearLayout(this);
+        phaseSelectorLayout.setOrientation(LinearLayout.VERTICAL);
 
-        TextView lblInfo = new TextView(this);
-        lblInfo.setText("Configure dose times for this bottle.\nIf other bottles share this time, alarms will automatically stagger by 5 minutes.\n");
-        lblInfo.setTextColor(Color.parseColor("#616161"));
-        layout.addView(lblInfo);
+        // If Tapering, show phase selection buttons
+        if (med.phases.size() > 1) {
+            TextView lblChoosePhase = new TextView(this);
+            lblChoosePhase.setText("Select Phase to Edit Timings:");
+            lblChoosePhase.setTypeface(Typeface.DEFAULT_BOLD);
+            phaseSelectorLayout.addView(lblChoosePhase);
 
-        LinearLayout chipsContainer = new LinearLayout(this);
-        chipsContainer.setOrientation(LinearLayout.VERTICAL);
+            HorizontalScrollView hsv = new HorizontalScrollView(this);
+            LinearLayout phaseBtns = new LinearLayout(this);
+            phaseBtns.setOrientation(LinearLayout.HORIZONTAL);
 
-        Runnable refreshChips = () -> {
-            chipsContainer.removeAllViews();
-            TextView lblChips = new TextView(this);
-            lblChips.setText("Current Doses (Tap chip to remove):");
-            lblChips.setTypeface(Typeface.DEFAULT_BOLD);
-            chipsContainer.addView(lblChips);
-
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setPadding(0, 8, 0, 8);
-
-            for (int i = 0; i < editTimes.size(); i++) {
+            List<Button> pButtons = new ArrayList<>();
+            for (int i = 0; i < med.phases.size(); i++) {
                 final int idx = i;
-                String t = editTimes.get(i);
-                Button chip = new Button(this);
-                chip.setText(DateUtils.formatTo12Hour(t) + " ✕");
-                chip.setTextSize(12f);
-                chip.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E3F2FD")));
-                chip.setTextColor(Color.parseColor("#1565C0"));
-                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, 100);
-                clp.setMargins(4, 4, 4, 4);
-                chip.setLayoutParams(clp);
+                MedPhase p = med.phases.get(i);
+                Button pb = new Button(this);
+                pb.setText(p.phaseName);
+                pb.setTextSize(11f);
+                pb.setPadding(12, 4, 12, 4);
 
-                chip.setOnClickListener(v -> {
-                    editTimes.remove(idx);
-                    chipsContainer.removeAllViews();
-                });
-                row.addView(chip);
-            }
-            chipsContainer.addView(row);
-        };
-
-        refreshChips.run();
-        layout.addView(chipsContainer);
-
-        Button btnAddDose = new Button(this);
-        btnAddDose.setText("+ Add Dose Time");
-        btnAddDose.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E0E0E0")));
-        btnAddDose.setOnClickListener(v -> {
-            TimePickerDialog tpd = new TimePickerDialog(this, (view, hourOfDay, minute) -> {
-                String timeStr = String.format(Locale.US, "%02d:%02d", hourOfDay, minute);
-                if (!editTimes.contains(timeStr)) {
-                    editTimes.add(timeStr);
-                    Collections.sort(editTimes);
-                    refreshChips.run();
+                if (i == 0) {
+                    pb.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#1565C0")));
+                    pb.setTextColor(Color.WHITE);
+                } else {
+                    pb.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E0E0E0")));
+                    pb.setTextColor(Color.parseColor("#424242"));
                 }
-            }, 9, 0, false);
-            tpd.show();
-        });
-        layout.addView(btnAddDose);
+
+                pb.setOnClickListener(v -> {
+                    selectedPhaseIdx[0] = idx;
+                    for (Button b : pButtons) {
+                        b.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E0E0E0")));
+                        b.setTextColor(Color.parseColor("#424242"));
+                    }
+                    pb.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#1565C0")));
+                    pb.setTextColor(Color.WHITE);
+                    refreshDoseChipsForPhase(layout, med, selectedPhaseIdx[0]);
+                });
+
+                pButtons.add(pb);
+                phaseBtns.addView(pb);
+            }
+            hsv.addView(phaseBtns);
+            phaseSelectorLayout.addView(hsv);
+        }
+
+        layout.addView(phaseSelectorLayout);
+
+        refreshDoseChipsForPhase(layout, med, 0);
 
         scroll.addView(layout);
         builder.setView(scroll);
 
-        builder.setPositiveButton("UPDATE TIMINGS", (dialog, which) -> {
-            if (editTimes.isEmpty()) {
-                Toast.makeText(this, "Must keep at least 1 dose time.", Toast.LENGTH_SHORT).show();
-                return;
-            }
-
-            firstPhase.setTimesList(editTimes);
-            firstPhase.frequencyPerDay = editTimes.size();
-            firstPhase.phaseName = "Schedule (" + editTimes.size() + "x/day)";
-
+        builder.setPositiveButton("SAVE EDITED TIMINGS", (dialog, which) -> {
             dbHelper.updateMedicationPhases(med.id, med.phases);
             AlarmScheduler.rescheduleAllAlarms(this);
             refreshView();
@@ -954,7 +1080,78 @@ public class MainActivity extends AppCompatActivity {
         builder.setNegativeButton("Cancel", null);
         builder.show();
     }
+
+    private void refreshDoseChipsForPhase(LinearLayout layout, Medication med, int phaseIndex) {
+        // Remove existing dynamic views below index 1
+        while (layout.getChildCount() > 1) {
+            layout.removeViewAt(1);
+        }
+
+        MedPhase ph = med.phases.get(phaseIndex);
+        final List<String> currentTimes = ph.getTimesList();
+
+        TextView lblPhaseInfo = new TextView(this);
+        lblPhaseInfo.setText("\n" + ph.phaseName + "\nValid: " + ph.startDate + " to " + ph.endDate);
+        lblPhaseInfo.setTypeface(Typeface.DEFAULT_BOLD);
+        lblPhaseInfo.setTextColor(Color.parseColor("#2E7D32"));
+        layout.addView(lblPhaseInfo);
+
+        TextView lblHint = new TextView(this);
+        lblHint.setText("Tap a dose chip to remove, or tap '+ Add Dose Time' to add another.");
+        lblHint.setTextColor(Color.parseColor("#616161"));
+        lblHint.setPadding(0, 4, 0, 8);
+        layout.addView(lblHint);
+
+        LinearLayout chipsRow = new LinearLayout(this);
+        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipsRow.setPadding(0, 8, 0, 8);
+
+        for (int i = 0; i < currentTimes.size(); i++) {
+            final int idx = i;
+            String t = currentTimes.get(i);
+            Button chip = new Button(this);
+            chip.setText(DateUtils.formatTo12Hour(t) + " ✕");
+            chip.setTextSize(12f);
+            chip.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E3F2FD")));
+            chip.setTextColor(Color.parseColor("#1565C0"));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 100);
+            clp.setMargins(4, 4, 4, 4);
+            chip.setLayoutParams(clp);
+
+            chip.setOnClickListener(v -> {
+                if (currentTimes.size() <= 1) {
+                    Toast.makeText(this, "Must have at least 1 dose time.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                currentTimes.remove(idx);
+                ph.setTimesList(currentTimes);
+                ph.frequencyPerDay = currentTimes.size();
+                refreshDoseChipsForPhase(layout, med, phaseIndex);
+            });
+            chipsRow.addView(chip);
+        }
+        layout.addView(chipsRow);
+
+        Button btnAddDose = new Button(this);
+        btnAddDose.setText("+ Add Dose Time to " + ph.phaseName);
+        btnAddDose.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E0E0E0")));
+        btnAddDose.setOnClickListener(v -> {
+            TimePickerDialog tpd = new TimePickerDialog(this, (view, h, m) -> {
+                String timeStr = String.format(Locale.US, "%02d:%02d", h, m);
+                if (!currentTimes.contains(timeStr)) {
+                    currentTimes.add(timeStr);
+                    Collections.sort(currentTimes);
+                    ph.setTimesList(currentTimes);
+                    ph.frequencyPerDay = currentTimes.size();
+                    refreshDoseChipsForPhase(layout, med, phaseIndex);
+                }
+            }, 9, 0, false);
+            tpd.show();
+        });
+        layout.addView(btnAddDose);
+    }
 }
 EOF
 
-echo "✓ MainActivity UI generated without XML ID dependencies."
+echo "✓ Customizable MainActivity UI generated successfully."
