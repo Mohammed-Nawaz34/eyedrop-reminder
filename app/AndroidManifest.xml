@@ -13,7 +13,7 @@
         android:icon="@android:drawable/ic_dialog_info"
         android:label="Eye Drop Schedule"
         android:supportsRtl="true"
-        android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar">
+        android:theme="@style/Theme.EyeDropReminder">
 
         <activity
             android:name=".MainActivity"
