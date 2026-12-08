@@ -944,4 +944,10 @@ public class BootReceiver extends BroadcastReceiver {
 }
 EOF
 
+# Auto-cleanup: remove any obsolete subpackage imports if present in old files
+find . -type f \( -name "MainActivity.java" -o -name "setup_ui_main.sh" \) -exec sed -i '/import com.example.eyedropreminder.alarms/d' {} + 2>/dev/null || true
+find . -type f \( -name "MainActivity.java" -o -name "setup_ui_main.sh" \) -exec sed -i '/import com.example.eyedropreminder.db/d' {} + 2>/dev/null || true
+find . -type f \( -name "MainActivity.java" -o -name "setup_ui_main.sh" \) -exec sed -i '/import com.example.eyedropreminder.models/d' {} + 2>/dev/null || true
+find . -type f \( -name "MainActivity.java" -o -name "setup_ui_main.sh" \) -exec sed -i '/import com.example.eyedropreminder.utils/d' {} + 2>/dev/null || true
+
 echo "=== [Step 1] Completed Successfully: All Data & Alarm Classes Built ==="
