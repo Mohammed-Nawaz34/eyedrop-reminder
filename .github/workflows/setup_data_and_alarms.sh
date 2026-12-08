@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -e
 
-echo "=== Setting up Data, Database, and Alarms (Step 1) ==="
+echo "=== Updating Data & Alarms with Bulletproof 5-Minute Staggering ==="
 
 PACKAGE_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$PACKAGE_DIR"
 
-# 1. DateUtils.java (With Interval Generation & Manual Time Helpers)
+# 1. DateUtils.java
 cat << 'EOF' > "$PACKAGE_DIR/DateUtils.java"
 package com.example.eyedropreminder;
 
@@ -55,7 +55,6 @@ public class DateUtils {
         }
     }
 
-    // Default pre-specified timings for standard frequencies
     public static String getDefaultDoseTimesForFrequency(int freq) {
         switch (freq) {
             case 1: return "08:00";
@@ -68,7 +67,6 @@ public class DateUtils {
         }
     }
 
-    // Generate times based on start time + fixed hourly interval (e.g. 2h, 3h, 4h)
     public static String generateIntervalDoseTimes(String startTime24, int count, int intervalHours) {
         StringBuilder sb = new StringBuilder();
         try {
@@ -205,7 +203,7 @@ public class DailyReminderItem {
 }
 EOF
 
-# 5. DatabaseHelper.java (Full CRUD, 5-min Anti-washout Stagger & Missed calculations)
+# 5. DatabaseHelper.java (Airtight 5-Minute Anti-Washout Staggering Logic)
 cat << 'EOF' > "$PACKAGE_DIR/DatabaseHelper.java"
 package com.example.eyedropreminder;
 
@@ -400,17 +398,20 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
         }
 
-        // Apply 5-minute anti-washout stagger if multiple drops on same eye share identical time
-        Map<String, Integer> timeCounts = new HashMap<>();
+        // ====================================================================
+        // AIRTIGHT 5-MINUTE ANTI-WASHOUT STAGGERING:
+        // Guarantees no two drops on the same eye ever trigger at the same minute.
+        // If 08:00 is occupied, it shifts to 08:05; if 08:05 is occupied, 08:10, etc.
+        // ====================================================================
+        Set<String> usedTimes = new HashSet<>();
         for (DailyReminderItem it : items) {
-            int count = timeCounts.getOrDefault(it.scheduledTime, 0);
-            if (count > 0) {
-                it.scheduledTime = DateUtils.addMinutesToTime(it.scheduledTime, count * 5);
+            while (usedTimes.contains(it.scheduledTime)) {
+                it.scheduledTime = DateUtils.addMinutesToTime(it.scheduledTime, 5);
             }
-            timeCounts.put(it.scheduledTime, count + 1);
+            usedTimes.add(it.scheduledTime);
         }
 
-        // Check daily logs and flag past unattended doses as MISSED
+        // Fetch logs (TAKEN / MISSED / UPCOMING)
         SQLiteDatabase db = this.getReadableDatabase();
         for (DailyReminderItem it : items) {
             Cursor cl = db.rawQuery("SELECT status, action_time FROM daily_logs WHERE med_id = ? AND log_date = ? AND scheduled_time = ?",
@@ -428,6 +429,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             cl.close();
         }
 
+        // Sort in chronological order
         Collections.sort(items, (a, b) -> a.scheduledTime.compareTo(b.scheduledTime));
         return items;
     }
@@ -447,7 +449,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 }
 EOF
 
-# 6. AlarmSoundService.java (Supports swipe dismissal + silence action)
+# 6. AlarmSoundService.java
 cat << 'EOF' > "$PACKAGE_DIR/AlarmSoundService.java"
 package com.example.eyedropreminder;
 
@@ -616,7 +618,7 @@ public class AlarmSoundService extends Service {
                 .setAutoCancel(true);
 
         b.addAction(android.R.drawable.ic_lock_silent_mode, "🔕 SILENCE", silencePi);
-        b.addAction(android.R.drawable.checkbox_on_background, "✓ MARK TAKEN", takePi);
+        b.addAction(android.R.drawable.checkbox_on_background, "✓ MARK AS TAKEN", takePi);
 
         return b.build();
     }
@@ -634,7 +636,7 @@ public class AlarmSoundService extends Service {
 }
 EOF
 
-# 7. AlarmScheduler.java
+# 7. AlarmScheduler.java (Schedules exact RTC wakeup alarms based on the staggered schedule)
 cat << 'EOF' > "$PACKAGE_DIR/AlarmScheduler.java"
 package com.example.eyedropreminder;
 
@@ -775,4 +777,4 @@ public class BootReceiver extends BroadcastReceiver {
 }
 EOF
 
-echo "All backend and alarm components created successfully."
+echo "Data and alarm staggering engine updated successfully."
