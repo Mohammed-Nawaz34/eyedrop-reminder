@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-echo "=== Updating Data & Alarms with Bulletproof 5-Minute Staggering ==="
+echo "=== Updating Data, Stagger Engine, and Bulletproof Audio Alarms (Step 1) ==="
 
 PACKAGE_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$PACKAGE_DIR"
@@ -170,7 +170,7 @@ public class Medication {
 }
 EOF
 
-# 4. DailyReminderItem.java
+# 4. DailyReminderItem.java (Includes Stagger Offset Info)
 cat << 'EOF' > "$PACKAGE_DIR/DailyReminderItem.java"
 package com.example.eyedropreminder;
 
@@ -180,6 +180,8 @@ public class DailyReminderItem {
     public String eye;
     public String date;
     public String scheduledTime;
+    public String originalTime;
+    public int staggerOffsetMinutes;
     public int phaseNumber;
     public int frequencyPerDay;
     public int doseIndex;
@@ -187,13 +189,16 @@ public class DailyReminderItem {
     public String actionTime;
 
     public DailyReminderItem(long medId, String medName, String eye, String date,
-                             String scheduledTime, int phaseNumber, int frequencyPerDay,
-                             int doseIndex, String status, String actionTime) {
+                             String scheduledTime, String originalTime, int staggerOffsetMinutes,
+                             int phaseNumber, int frequencyPerDay, int doseIndex,
+                             String status, String actionTime) {
         this.medId = medId;
         this.medName = medName;
         this.eye = eye;
         this.date = date;
         this.scheduledTime = scheduledTime;
+        this.originalTime = originalTime;
+        this.staggerOffsetMinutes = staggerOffsetMinutes;
         this.phaseNumber = phaseNumber;
         this.frequencyPerDay = frequencyPerDay;
         this.doseIndex = doseIndex;
@@ -203,12 +208,13 @@ public class DailyReminderItem {
 }
 EOF
 
-# 5. DatabaseHelper.java (Airtight 5-Minute Anti-Washout Staggering Logic)
+# 5. DatabaseHelper.java (With Dynamic Stagger Preference)
 cat << 'EOF' > "$PACKAGE_DIR/DatabaseHelper.java"
 package com.example.eyedropreminder;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
@@ -220,9 +226,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "eyedrop_recovery_v3.db";
     private static final int DATABASE_VERSION = 1;
+    private final Context context;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
+        this.context = context;
     }
 
     @Override
@@ -258,6 +266,16 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.execSQL("DROP TABLE IF EXISTS med_phases");
         db.execSQL("DROP TABLE IF EXISTS medications");
         onCreate(db);
+    }
+
+    public int getStaggerDelayMinutes() {
+        SharedPreferences sp = context.getSharedPreferences("EyeDropPrefs", Context.MODE_PRIVATE);
+        return sp.getInt("stagger_delay_minutes", 5);
+    }
+
+    public void setStaggerDelayMinutes(int minutes) {
+        SharedPreferences sp = context.getSharedPreferences("EyeDropPrefs", Context.MODE_PRIVATE);
+        sp.edit().putInt("stagger_delay_minutes", Math.max(1, minutes)).apply();
     }
 
     public long addMedication(String name, String eye, String startDate, boolean isTapering) {
@@ -391,27 +409,27 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 for (String t : times) {
                     String timeTrim = t.trim();
                     if (!timeTrim.isEmpty()) {
-                        items.add(new DailyReminderItem(med.id, med.name, med.eye, dateStr, timeTrim,
+                        items.add(new DailyReminderItem(med.id, med.name, med.eye, dateStr, timeTrim, timeTrim, 0,
                                 activePhase.phaseNumber, activePhase.frequencyPerDay, doseIndex++, "UPCOMING", ""));
                     }
                 }
             }
         }
 
-        // ====================================================================
-        // AIRTIGHT 5-MINUTE ANTI-WASHOUT STAGGERING:
-        // Guarantees no two drops on the same eye ever trigger at the same minute.
-        // If 08:00 is occupied, it shifts to 08:05; if 08:05 is occupied, 08:10, etc.
-        // ====================================================================
+        // Apply Customizable Collision Stagger (e.g. 5, 10, or 15 mins)
+        int delayGap = getStaggerDelayMinutes();
         Set<String> usedTimes = new HashSet<>();
         for (DailyReminderItem it : items) {
+            int accumulatedOffset = 0;
             while (usedTimes.contains(it.scheduledTime)) {
-                it.scheduledTime = DateUtils.addMinutesToTime(it.scheduledTime, 5);
+                accumulatedOffset += delayGap;
+                it.scheduledTime = DateUtils.addMinutesToTime(it.originalTime, accumulatedOffset);
+                it.staggerOffsetMinutes = accumulatedOffset;
             }
             usedTimes.add(it.scheduledTime);
         }
 
-        // Fetch logs (TAKEN / MISSED / UPCOMING)
+        // Read status from DB
         SQLiteDatabase db = this.getReadableDatabase();
         for (DailyReminderItem it : items) {
             Cursor cl = db.rawQuery("SELECT status, action_time FROM daily_logs WHERE med_id = ? AND log_date = ? AND scheduled_time = ?",
@@ -429,7 +447,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             cl.close();
         }
 
-        // Sort in chronological order
         Collections.sort(items, (a, b) -> a.scheduledTime.compareTo(b.scheduledTime));
         return items;
     }
@@ -449,7 +466,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 }
 EOF
 
-# 6. AlarmSoundService.java
+# 6. AlarmSoundService.java (Resettable Audio for Back-to-Back Alarms)
 cat << 'EOF' > "$PACKAGE_DIR/AlarmSoundService.java"
 package com.example.eyedropreminder;
 
@@ -525,7 +542,7 @@ public class AlarmSoundService extends Service {
         return START_NOT_STICKY;
     }
 
-    private void startPlayback() {
+    private synchronized void startPlayback() {
         stopAlarmPlayback();
         try {
             Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
@@ -545,13 +562,13 @@ public class AlarmSoundService extends Service {
         try {
             vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrator != null) {
-                long[] pattern = {0, 800, 500, 800, 500};
+                long[] pattern = {0, 1000, 600, 1000, 600};
                 vibrator.vibrate(pattern, 0);
             }
         } catch (Exception ignored) {}
     }
 
-    private void stopAlarmPlayback() {
+    private synchronized void stopAlarmPlayback() {
         if (mediaPlayer != null) {
             try {
                 if (mediaPlayer.isPlaying()) mediaPlayer.stop();
@@ -636,7 +653,7 @@ public class AlarmSoundService extends Service {
 }
 EOF
 
-# 7. AlarmScheduler.java (Schedules exact RTC wakeup alarms based on the staggered schedule)
+# 7. AlarmScheduler.java (Unique RequestCode Per Scheduled Minute)
 cat << 'EOF' > "$PACKAGE_DIR/AlarmScheduler.java"
 package com.example.eyedropreminder;
 
@@ -679,7 +696,8 @@ public class AlarmScheduler {
                             intent.putExtra("medId", item.medId);
                             intent.putExtra("date", item.date);
 
-                            int requestCode = (int) (triggerMillis % 100000000L);
+                            // Unique Request Code per drop and exact minute
+                            int requestCode = (int) ((item.medId * 100000L + (triggerMillis / 60000L)) % 100000000L);
                             PendingIntent pi = PendingIntent.getBroadcast(
                                     context,
                                     requestCode,
@@ -701,17 +719,25 @@ public class AlarmScheduler {
 }
 EOF
 
-# 8. AlarmReceiver.java
+# 8. AlarmReceiver.java (With CPU WakeLock)
 cat << 'EOF' > "$PACKAGE_DIR/AlarmReceiver.java"
 package com.example.eyedropreminder;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.PowerManager;
 
 public class AlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
+        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        PowerManager.WakeLock wakeLock = null;
+        if (pm != null) {
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "EyeDropReminder:AlarmWakeLock");
+            wakeLock.acquire(10000); // 10 seconds wakelock
+        }
+
         String medName = intent.getStringExtra("medName");
         String eye = intent.getStringExtra("eye");
         String time = intent.getStringExtra("time");
@@ -719,6 +745,10 @@ public class AlarmReceiver extends BroadcastReceiver {
         String date = intent.getStringExtra("date");
 
         AlarmSoundService.startRinging(context, medName, eye, time, medId, date);
+
+        if (wakeLock != null && wakeLock.isHeld()) {
+            wakeLock.release();
+        }
     }
 }
 EOF
@@ -777,4 +807,4 @@ public class BootReceiver extends BroadcastReceiver {
 }
 EOF
 
-echo "Data and alarm staggering engine updated successfully."
+echo "Step 1 backend updates created successfully."
