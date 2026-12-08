@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-echo "=== Setting up UI and MainActivity (Step 2) ==="
+echo "=== Setting up UI with Clock Pickers and Interval Selectors ==="
 
 PACKAGE_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$PACKAGE_DIR"
@@ -14,7 +14,6 @@ import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -67,7 +66,7 @@ public class MainActivity extends Activity {
         alarmScheduler = new AlarmScheduler(this);
         selectedDateStr = DateUtils.getTodayDate();
 
-        // Immediately silence any ringing alarm when app opens
+        // Immediately silence alarm when app opens
         AlarmSoundService.stopRinging(this);
 
         initThemeColors();
@@ -78,7 +77,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // Silence alarm when app returns to foreground
         AlarmSoundService.stopRinging(this);
         refreshUI();
     }
@@ -93,7 +91,7 @@ public class MainActivity extends Activity {
         colorTextPrimary = isNight ? Color.parseColor("#F8FAFC") : Color.parseColor("#0F172A");
         colorTextSecondary = isNight ? Color.parseColor("#94A3B8") : Color.parseColor("#64748B");
 
-        // Left Eye is Pink; Right Eye is Green
+        // Left Eye = Pink; Right Eye = Green
         colorLeftEyePink = isNight ? Color.parseColor("#EC407A") : Color.parseColor("#D81B60");
         colorRightEyeGreen = isNight ? Color.parseColor("#66BB6A") : Color.parseColor("#2E7D32");
 
@@ -178,7 +176,7 @@ public class MainActivity extends Activity {
         eyeTabs.addView(btnRightEye);
         rootLayout.addView(eyeTabs);
 
-        // 3. Sub-View Navigation Tabs
+        // 3. Sub-View Navigation
         LinearLayout subTabs = new LinearLayout(this);
         subTabs.setOrientation(LinearLayout.HORIZONTAL);
         subTabs.setPadding(dp(16), dp(0), dp(16), dp(8));
@@ -253,7 +251,7 @@ public class MainActivity extends Activity {
 
         rootLayout.addView(dateNavBar);
 
-        // 5. Scrollable Area
+        // 5. Scroll View Container
         ScrollView scrollView = new ScrollView(this);
         scrollView.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
@@ -271,7 +269,7 @@ public class MainActivity extends Activity {
     private void updateTabStyles() {
         int activeEyeColor = getActiveEyeColor();
 
-        // Eye Tab Switcher
+        // Eye Tab Toggle
         if (currentEye.equals("LEFT")) {
             btnLeftEye.setBackground(makeRoundedDrawable(colorLeftEyePink, 10, 0, 0));
             btnLeftEye.setTextColor(Color.WHITE);
@@ -284,7 +282,7 @@ public class MainActivity extends Activity {
             btnLeftEye.setTextColor(colorTextSecondary);
         }
 
-        // Sub Tabs
+        // Sub Navigation Toggle
         if (currentSubTab == 0) {
             btnTabSchedule.setBackground(makeRoundedDrawable(activeEyeColor, 8, 0, 0));
             btnTabSchedule.setTextColor(Color.WHITE);
@@ -569,15 +567,22 @@ public class MainActivity extends Activity {
 
         // Phase Breakdown & Timings
         for (MedPhase phase : med.phases) {
+            String[] times = phase.doseTimes.split(",");
+            StringBuilder timeStr12 = new StringBuilder();
+            for (int i = 0; i < times.length; i++) {
+                if (i > 0) timeStr12.append(", ");
+                timeStr12.append(DateUtils.format24to12Hour(times[i].trim()));
+            }
+
             TextView tvPhase = new TextView(this);
-            tvPhase.setText("• Phase " + phase.phaseNumber + ": " + phase.frequencyPerDay + "x/day (" + phase.durationDays + " days)\n   Times: " + phase.doseTimes);
+            tvPhase.setText("• Phase " + phase.phaseNumber + ": " + phase.frequencyPerDay + "x/day (" + phase.durationDays + " days)\n   " + timeStr12);
             tvPhase.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             tvPhase.setTextColor(colorTextPrimary);
             tvPhase.setPadding(dp(4), dp(2), 0, dp(4));
             card.addView(tvPhase);
         }
 
-        // Actions: Edit Timings & Remove
+        // Actions: Edit Timings (with Clock Blocks) & Remove
         LinearLayout actionsRow = new LinearLayout(this);
         actionsRow.setOrientation(LinearLayout.HORIZONTAL);
         actionsRow.setPadding(0, dp(12), 0, 0);
@@ -608,7 +613,7 @@ public class MainActivity extends Activity {
     }
 
     // ==========================================
-    // DIALOG: ADD EYE DROP (MANUAL & INTERVAL TIMINGS)
+    // DIALOG: ADD DROP WITH FULL INTERVAL & CLOCK CUSTOMIZATION
     // ==========================================
     private void showAddMedicationDialog() {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
@@ -620,7 +625,7 @@ public class MainActivity extends Activity {
         layout.setPadding(dp(20), dp(10), dp(20), dp(10));
         scroll.addView(layout);
 
-        // Name
+        // 1. Name Input
         TextView tvName = new TextView(this);
         tvName.setText("Medication Name (e.g. Moxifloxacin / Pred Forte):");
         tvName.setTypeface(Typeface.DEFAULT_BOLD);
@@ -630,7 +635,7 @@ public class MainActivity extends Activity {
         etName.setHint("Enter drop name");
         layout.addView(etName);
 
-        // Start Date
+        // 2. Start Date
         TextView tvStart = new TextView(this);
         tvStart.setText("Start Date:");
         tvStart.setTypeface(Typeface.DEFAULT_BOLD);
@@ -652,7 +657,7 @@ public class MainActivity extends Activity {
         });
         layout.addView(btnStartDate);
 
-        // Type: Standard vs Tapering
+        // 3. Mode Toggle (Standard vs Gradual Tapering) - Fixed Unique IDs
         TextView tvType = new TextView(this);
         tvType.setText("Schedule Mode:");
         tvType.setTypeface(Typeface.DEFAULT_BOLD);
@@ -661,51 +666,40 @@ public class MainActivity extends Activity {
 
         RadioGroup rgMode = new RadioGroup(this);
         rgMode.setOrientation(LinearLayout.HORIZONTAL);
+
         RadioButton rbStandard = new RadioButton(this);
+        rbStandard.setId(View.generateViewId());
         rbStandard.setText("Standard Fixed");
+
         RadioButton rbTapering = new RadioButton(this);
+        rbTapering.setId(View.generateViewId());
         rbTapering.setText("Gradual Tapering");
-        rbStandard.setChecked(true);
+
         rgMode.addView(rbStandard);
         rgMode.addView(rbTapering);
         layout.addView(rgMode);
 
-        // Config Container
+        // Dynamic Configuration Container
         LinearLayout configContainer = new LinearLayout(this);
         configContainer.setOrientation(LinearLayout.VERTICAL);
         layout.addView(configContainer);
 
-        // Timing Selection Section (Pre-specified Interval vs Manual Dose Pickers)
-        TextView tvTimingMode = new TextView(this);
-        tvTimingMode.setText("Timing Method:");
-        tvTimingMode.setTypeface(Typeface.DEFAULT_BOLD);
-        tvTimingMode.setPadding(0, dp(12), 0, dp(4));
-        layout.addView(tvTimingMode);
+        // State holder for generated or manual times
+        final String[] firstDoseTime = {"08:00"};
+        final int[] intervalHours = {4};
+        final List<String> manualDosesList = new ArrayList<>();
 
-        RadioGroup rgTimingMethod = new RadioGroup(this);
-        rgTimingMethod.setOrientation(LinearLayout.HORIZONTAL);
-        RadioButton rbPreset = new RadioButton(this);
-        rbPreset.setText("Standard Interval");
-        RadioButton rbManual = new RadioButton(this);
-        rbManual.setText("Manual Pickers");
-        rbPreset.setChecked(true);
-        rgTimingMethod.addView(rbPreset);
-        rgTimingMethod.addView(rbManual);
-        layout.addView(rgTimingMethod);
-
-        // Container for Manual Dose Time Pickers
-        LinearLayout manualTimesContainer = new LinearLayout(this);
-        manualTimesContainer.setOrientation(LinearLayout.VERTICAL);
-        layout.addView(manualTimesContainer);
-
-        final List<String> customTimesList = new ArrayList<>();
-
-        // Helper to rebuild dynamic fields
-        Runnable updateForm = () -> {
+        // Helper to refresh dynamic view based on selected mode
+        Runnable renderForm = () -> {
             configContainer.removeAllViews();
-            if (rbStandard.isChecked()) {
+            manualDosesList.clear();
+
+            if (rgMode.getCheckedRadioButtonId() == rbStandard.getId()) {
+                // ==================== STANDARD FIXED MODE ====================
                 TextView tvFreq = new TextView(this);
                 tvFreq.setText("Times per day (1 to 6):");
+                tvFreq.setTypeface(Typeface.DEFAULT_BOLD);
+                tvFreq.setPadding(0, dp(8), 0, dp(2));
                 configContainer.addView(tvFreq);
 
                 EditText etFreq = new EditText(this);
@@ -715,15 +709,156 @@ public class MainActivity extends Activity {
 
                 TextView tvDur = new TextView(this);
                 tvDur.setText("Total Duration (Days):");
+                tvDur.setTypeface(Typeface.DEFAULT_BOLD);
+                tvDur.setPadding(0, dp(8), 0, dp(2));
                 configContainer.addView(tvDur);
 
                 EditText etDur = new EditText(this);
                 etDur.setText("30");
                 etDur.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
                 configContainer.addView(etDur);
+
+                // Timing Method: Clock Interval vs Manual Clock Blocks
+                TextView tvTimingTitle = new TextView(this);
+                tvTimingTitle.setText("Timing Setup Method:");
+                tvTimingTitle.setTypeface(Typeface.DEFAULT_BOLD);
+                tvTimingTitle.setPadding(0, dp(12), 0, dp(4));
+                configContainer.addView(tvTimingTitle);
+
+                RadioGroup rgTiming = new RadioGroup(this);
+                rgTiming.setOrientation(LinearLayout.HORIZONTAL);
+                RadioButton rbClockInterval = new RadioButton(this);
+                rbClockInterval.setId(View.generateViewId());
+                rbClockInterval.setText("Clock + Interval");
+                RadioButton rbManualBlocks = new RadioButton(this);
+                rbManualBlocks.setId(View.generateViewId());
+                rbManualBlocks.setText("Manual Dose Blocks");
+                rgTiming.addView(rbClockInterval);
+                rgTiming.addView(rbManualBlocks);
+                configContainer.addView(rgTiming);
+
+                LinearLayout timingDetailsContainer = new LinearLayout(this);
+                timingDetailsContainer.setOrientation(LinearLayout.VERTICAL);
+                configContainer.addView(timingDetailsContainer);
+
+                // Helper to render interval vs manual clock blocks
+                Runnable renderTimingDetails = () -> {
+                    timingDetailsContainer.removeAllViews();
+                    int freq = 4;
+                    try { freq = Math.max(1, Math.min(6, Integer.parseInt(etFreq.getText().toString()))); } catch (Exception ignored) {}
+
+                    if (rgTiming.getCheckedRadioButtonId() == rbClockInterval.getId()) {
+                        // Clock Picker for First Dose
+                        TextView tvStartDose = new TextView(this);
+                        tvStartDose.setText("First Dose Time (Tap to Pick Clock Time):");
+                        tvStartDose.setPadding(0, dp(6), 0, dp(2));
+                        timingDetailsContainer.addView(tvStartDose);
+
+                        Button btnFirstDose = new Button(this);
+                        btnFirstDose.setText("🕒 First Dose: " + DateUtils.format24to12Hour(firstDoseTime[0]));
+                        btnFirstDose.setOnClickListener(v -> {
+                            String[] hm = firstDoseTime[0].split(":");
+                            int h = Integer.parseInt(hm[0]);
+                            int m = Integer.parseInt(hm[1]);
+                            new TimePickerDialog(this, (tp, hour, minute) -> {
+                                firstDoseTime[0] = String.format(Locale.US, "%02d:%02d", hour, minute);
+                                btnFirstDose.setText("🕒 First Dose: " + DateUtils.format24to12Hour(firstDoseTime[0]));
+                            }, h, m, false).show();
+                        });
+                        timingDetailsContainer.addView(btnFirstDose);
+
+                        // Preset Intervals + Manual Interval
+                        TextView tvInterval = new TextView(this);
+                        tvInterval.setText("Interval Between Doses:");
+                        tvInterval.setPadding(0, dp(8), 0, dp(2));
+                        timingDetailsContainer.addView(tvInterval);
+
+                        RadioGroup rgIntervals = new RadioGroup(this);
+                        rgIntervals.setOrientation(LinearLayout.HORIZONTAL);
+                        int[] presetHours = {1, 2, 3, 4, 6};
+                        for (int hours : presetHours) {
+                            RadioButton rb = new RadioButton(this);
+                            rb.setId(View.generateViewId());
+                            rb.setText(hours + "h");
+                            if (hours == intervalHours[0]) rb.setChecked(true);
+                            rb.setOnClickListener(v -> intervalHours[0] = hours);
+                            rgIntervals.addView(rb);
+                        }
+                        timingDetailsContainer.addView(rgIntervals);
+
+                        // Manual Interval Hours option
+                        TextView tvManualHours = new TextView(this);
+                        tvManualHours.setText("Or Custom Interval (Hours):");
+                        tvManualHours.setPadding(0, dp(6), 0, 0);
+                        timingDetailsContainer.addView(tvManualHours);
+
+                        EditText etManualInt = new EditText(this);
+                        etManualInt.setHint("e.g. 2, 3, 5");
+                        etManualInt.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                        etManualInt.setOnFocusChangeListener((v, hasFocus) -> {
+                            try { intervalHours[0] = Math.max(1, Integer.parseInt(etManualInt.getText().toString())); } catch (Exception ignored) {}
+                        });
+                        timingDetailsContainer.addView(etManualInt);
+
+                    } else {
+                        // Manual Clock Blocks for each dose
+                        TextView tvManualHeader = new TextView(this);
+                        tvManualHeader.setText("Tap Each Block to Set Time via Clock:");
+                        tvManualHeader.setTypeface(Typeface.DEFAULT_BOLD);
+                        tvManualHeader.setPadding(0, dp(6), 0, dp(4));
+                        timingDetailsContainer.addView(tvManualHeader);
+
+                        String[] defaultTimes = DateUtils.getDefaultDoseTimesForFrequency(freq).split(",");
+                        manualDosesList.clear();
+
+                        for (int i = 0; i < freq; i++) {
+                            final int index = i;
+                            String initTime = (i < defaultTimes.length) ? defaultTimes[i].trim() : "08:00";
+                            manualDosesList.add(initTime);
+
+                            LinearLayout doseBlock = new LinearLayout(this);
+                            doseBlock.setOrientation(LinearLayout.HORIZONTAL);
+                            doseBlock.setGravity(Gravity.CENTER_VERTICAL);
+                            doseBlock.setPadding(dp(12), dp(8), dp(12), dp(8));
+                            doseBlock.setBackground(makeRoundedDrawable(colorCardBg, 8, colorCardBorder, 1));
+                            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                            lp.setMargins(0, 0, 0, dp(6));
+                            doseBlock.setLayoutParams(lp);
+
+                            TextView tvDoseNum = new TextView(this);
+                            tvDoseNum.setText("Dose " + (i + 1) + ":");
+                            tvDoseNum.setTypeface(Typeface.DEFAULT_BOLD);
+                            tvDoseNum.setLayoutParams(new LinearLayout.LayoutParams(dp(80), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                            Button btnClock = new Button(this);
+                            btnClock.setText("🕒 " + DateUtils.format24to12Hour(initTime));
+                            btnClock.setOnClickListener(v -> {
+                                String[] hm = manualDosesList.get(index).split(":");
+                                int h = Integer.parseInt(hm[0]);
+                                int m = Integer.parseInt(hm[1]);
+                                new TimePickerDialog(this, (tp, hour, minute) -> {
+                                    String chosen = String.format(Locale.US, "%02d:%02d", hour, minute);
+                                    manualDosesList.set(index, chosen);
+                                    btnClock.setText("🕒 " + DateUtils.format24to12Hour(chosen));
+                                }, h, m, false).show();
+                            });
+
+                            doseBlock.addView(tvDoseNum);
+                            doseBlock.addView(btnClock, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+                            timingDetailsContainer.addView(doseBlock);
+                        }
+                    }
+                };
+
+                rgTiming.setOnCheckedChangeListener((g, id) -> renderTimingDetails.run());
+                rbClockInterval.setChecked(true);
+
             } else {
+                // ==================== GRADUAL TAPERING MODE ====================
                 TextView tvStartFreq = new TextView(this);
-                tvStartFreq.setText("Starting Frequency (e.g. 4 for 4x down to 1x):");
+                tvStartFreq.setText("Starting Frequency (e.g. 6x, 5x, 4x down to 1x):");
+                tvStartFreq.setTypeface(Typeface.DEFAULT_BOLD);
+                tvStartFreq.setPadding(0, dp(8), 0, dp(2));
                 configContainer.addView(tvStartFreq);
 
                 EditText etStartFreq = new EditText(this);
@@ -733,77 +868,36 @@ public class MainActivity extends Activity {
 
                 TextView tvDays = new TextView(this);
                 tvDays.setText("Days per Tapering Step (e.g. 7):");
+                tvDays.setTypeface(Typeface.DEFAULT_BOLD);
+                tvDays.setPadding(0, dp(8), 0, dp(2));
                 configContainer.addView(tvDays);
 
                 EditText etDays = new EditText(this);
                 etDays.setText("7");
                 etDays.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
                 configContainer.addView(etDays);
+
+                TextView tvTaperInfo = new TextView(this);
+                tvTaperInfo.setText("ℹ️ Note: Each tapering phase will start with balanced waking hours. You can customize any phase's times via 'Edit Timings' with Clock blocks at any time.");
+                tvTaperInfo.setTextColor(colorTextSecondary);
+                tvTaperInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                tvTaperInfo.setPadding(0, dp(6), 0, dp(4));
+                configContainer.addView(tvTaperInfo);
             }
         };
 
-        // Helper to rebuild manual dose buttons
-        Runnable updateManualPickers = () -> {
-            manualTimesContainer.removeAllViews();
-            customTimesList.clear();
-
-            if (rbManual.isChecked()) {
-                int freq = 4;
-                try {
-                    EditText et = (EditText) configContainer.getChildAt(1);
-                    freq = Integer.parseInt(et.getText().toString());
-                } catch (Exception ignored) {}
-
-                String[] defaults = DateUtils.getDefaultDoseTimesForFrequency(freq).split(",");
-                for (int i = 0; i < freq; i++) {
-                    final int idx = i;
-                    String initial = (idx < defaults.length) ? defaults[idx].trim() : "08:00";
-                    customTimesList.add(initial);
-
-                    LinearLayout row = new LinearLayout(this);
-                    row.setOrientation(LinearLayout.HORIZONTAL);
-                    row.setPadding(0, dp(4), 0, dp(4));
-
-                    TextView lbl = new TextView(this);
-                    lbl.setText("Dose " + (idx + 1) + ":");
-                    lbl.setLayoutParams(new LinearLayout.LayoutParams(dp(80), ViewGroup.LayoutParams.WRAP_CONTENT));
-
-                    Button btnTime = new Button(this);
-                    btnTime.setText(DateUtils.format24to12Hour(initial));
-                    btnTime.setOnClickListener(v -> {
-                        String[] hm = customTimesList.get(idx).split(":");
-                        int hour = Integer.parseInt(hm[0]);
-                        int min = Integer.parseInt(hm[1]);
-                        new TimePickerDialog(this, (view, h, m) -> {
-                            String formatted = String.format(Locale.US, "%02d:%02d", h, m);
-                            customTimesList.set(idx, formatted);
-                            btnTime.setText(DateUtils.format24to12Hour(formatted));
-                        }, hour, min, false).show();
-                    });
-
-                    row.addView(lbl);
-                    row.addView(btnTime, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
-                    manualTimesContainer.addView(row);
-                }
-            }
-        };
-
-        rgMode.setOnCheckedChangeListener((g, id) -> {
-            updateForm.run();
-            updateManualPickers.run();
-        });
-        rgTimingMethod.setOnCheckedChangeListener((g, id) -> updateManualPickers.run());
-
-        updateForm.run();
+        rgMode.setOnCheckedChangeListener((group, checkedId) -> renderForm.run());
+        rbStandard.setChecked(true);
 
         builder.setView(scroll);
         builder.setPositiveButton("Save Prescription", (dialog, which) -> {
             String name = etName.getText().toString().trim();
             if (name.isEmpty()) name = "Eye Drop";
 
-            long medId = dbHelper.addMedication(name, currentEye, chosenStartDate[0], rbTapering.isChecked());
+            boolean isTapering = (rgMode.getCheckedRadioButtonId() == rbTapering.getId());
+            long medId = dbHelper.addMedication(name, currentEye, chosenStartDate[0], isTapering);
 
-            if (rbStandard.isChecked()) {
+            if (!isTapering) {
                 EditText etFreq = (EditText) configContainer.getChildAt(1);
                 EditText etDur = (EditText) configContainer.getChildAt(3);
 
@@ -812,19 +906,22 @@ public class MainActivity extends Activity {
                 int dur = 30;
                 try { dur = Math.max(1, Integer.parseInt(etDur.getText().toString())); } catch (Exception ignored) {}
 
-                String doseTimes;
-                if (rbManual.isChecked() && !customTimesList.isEmpty()) {
+                String finalTimes;
+                RadioGroup rgTiming = (RadioGroup) configContainer.getChildAt(5);
+                if (rgTiming.getCheckedRadioButtonId() == rgTiming.getChildAt(1).getId() && !manualDosesList.isEmpty()) {
+                    // Manual blocks selected
                     StringBuilder sb = new StringBuilder();
-                    for (int i = 0; i < customTimesList.size(); i++) {
+                    for (int i = 0; i < manualDosesList.size(); i++) {
                         if (i > 0) sb.append(",");
-                        sb.append(customTimesList.get(i));
+                        sb.append(manualDosesList.get(i));
                     }
-                    doseTimes = sb.toString();
+                    finalTimes = sb.toString();
                 } else {
-                    doseTimes = DateUtils.getDefaultDoseTimesForFrequency(freq);
+                    // Clock + Interval selected
+                    finalTimes = DateUtils.generateIntervalDoseTimes(firstDoseTime[0], freq, intervalHours[0]);
                 }
 
-                dbHelper.addMedPhase(medId, 1, dur, freq, doseTimes);
+                dbHelper.addMedPhase(medId, 1, dur, freq, finalTimes);
             } else {
                 EditText etStartFreq = (EditText) configContainer.getChildAt(1);
                 EditText etDays = (EditText) configContainer.getChildAt(3);
@@ -852,7 +949,7 @@ public class MainActivity extends Activity {
     }
 
     // ==========================================
-    // DIALOG: EDIT TIMINGS (PRESET OR MANUAL PICKERS)
+    // DIALOG: EDIT TIMINGS WITH CLOCK BLOCKS (NO TEXT BOXES)
     // ==========================================
     private void showEditTimingsDialog(Medication med) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
@@ -864,34 +961,78 @@ public class MainActivity extends Activity {
         layout.setPadding(dp(20), dp(10), dp(20), dp(10));
         scroll.addView(layout);
 
-        List<EditText> timeInputs = new ArrayList<>();
-        List<Long> phaseIds = new ArrayList<>();
+        // Map of phase ID to list of its times
+        Map<Long, List<String>> phaseTimesMap = new HashMap<>();
 
         for (MedPhase phase : med.phases) {
-            TextView tvLabel = new TextView(this);
-            tvLabel.setText("Phase " + phase.phaseNumber + " (" + phase.frequencyPerDay + "x/day):");
-            tvLabel.setTypeface(Typeface.DEFAULT_BOLD);
-            tvLabel.setPadding(0, dp(8), 0, dp(4));
-            layout.addView(tvLabel);
+            TextView tvPhaseHeader = new TextView(this);
+            tvPhaseHeader.setText("Phase " + phase.phaseNumber + " (" + phase.frequencyPerDay + " doses/day - " + phase.durationDays + " days)");
+            tvPhaseHeader.setTypeface(Typeface.DEFAULT_BOLD);
+            tvPhaseHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            tvPhaseHeader.setTextColor(getActiveEyeColor());
+            tvPhaseHeader.setPadding(0, dp(12), 0, dp(6));
+            layout.addView(tvPhaseHeader);
 
-            EditText etTimes = new EditText(this);
-            etTimes.setText(phase.doseTimes);
-            etTimes.setHint("Comma separated HH:mm (e.g. 08:00,14:00,20:00)");
-            layout.addView(etTimes);
+            String[] rawTimes = phase.doseTimes.split(",");
+            List<String> timesList = new ArrayList<>();
+            for (String t : rawTimes) {
+                timesList.add(t.trim());
+            }
+            phaseTimesMap.put(phase.id, timesList);
 
-            timeInputs.add(etTimes);
-            phaseIds.add(phase.id);
+            for (int i = 0; i < timesList.size(); i++) {
+                final int doseIdx = i;
+                final long phaseId = phase.id;
+
+                LinearLayout doseBlock = new LinearLayout(this);
+                doseBlock.setOrientation(LinearLayout.HORIZONTAL);
+                doseBlock.setGravity(Gravity.CENTER_VERTICAL);
+                doseBlock.setPadding(dp(12), dp(8), dp(12), dp(8));
+                doseBlock.setBackground(makeRoundedDrawable(colorCardBg, 8, colorCardBorder, 1));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(0, 0, 0, dp(6));
+                doseBlock.setLayoutParams(lp);
+
+                TextView tvDoseLabel = new TextView(this);
+                tvDoseLabel.setText("Dose " + (doseIdx + 1) + ":");
+                tvDoseLabel.setTypeface(Typeface.DEFAULT_BOLD);
+                tvDoseLabel.setLayoutParams(new LinearLayout.LayoutParams(dp(75), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                Button btnClockBlock = new Button(this);
+                btnClockBlock.setText("🕒 " + DateUtils.format24to12Hour(timesList.get(doseIdx)));
+                btnClockBlock.setOnClickListener(v -> {
+                    String[] hm = phaseTimesMap.get(phaseId).get(doseIdx).split(":");
+                    int h = Integer.parseInt(hm[0]);
+                    int m = Integer.parseInt(hm[1]);
+
+                    new TimePickerDialog(this, (view, hour, minute) -> {
+                        String newTime = String.format(Locale.US, "%02d:%02d", hour, minute);
+                        phaseTimesMap.get(phaseId).set(doseIdx, newTime);
+                        btnClockBlock.setText("🕒 " + DateUtils.format24to12Hour(newTime));
+                    }, h, m, false).show();
+                });
+
+                doseBlock.addView(tvDoseLabel);
+                doseBlock.addView(btnClockBlock, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+                layout.addView(doseBlock);
+            }
         }
 
         builder.setView(scroll);
-        builder.setPositiveButton("Update Timings", (dialog, which) -> {
-            for (int i = 0; i < phaseIds.size(); i++) {
-                String updated = timeInputs.get(i).getText().toString().trim();
-                dbHelper.updatePhaseTimes(phaseIds.get(i), updated);
+        builder.setPositiveButton("Save Timings", (dialog, which) -> {
+            for (Map.Entry<Long, List<String>> entry : phaseTimesMap.entrySet()) {
+                StringBuilder sb = new StringBuilder();
+                List<String> list = entry.getValue();
+                for (int i = 0; i < list.size(); i++) {
+                    if (i > 0) sb.append(",");
+                    sb.append(list.get(i));
+                }
+                dbHelper.updatePhaseTimes(entry.getKey(), sb.toString());
             }
+
             alarmScheduler.scheduleAllUpcomingAlarms();
             refreshUI();
-            Toast.makeText(this, "Timings updated successfully.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Dose timings updated with clock selections.", Toast.LENGTH_SHORT).show();
         });
 
         builder.setNegativeButton("Cancel", null);
@@ -929,4 +1070,4 @@ public class MainActivity extends Activity {
 }
 EOF
 
-echo "MainActivity.java successfully created."
+echo "MainActivity.java updated successfully."
