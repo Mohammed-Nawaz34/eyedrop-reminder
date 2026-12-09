@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-echo "=== Configuring Project, Manifest, and Auto Dark/Light Styles ==="
+echo "=== [1/3] Configuring Project, Gradle, Manifest, and Styles ==="
 
 # 1. Root settings.gradle
 cat << 'EOF' > settings.gradle
@@ -25,19 +25,24 @@ EOF
 
 # 2. Root build.gradle
 cat << 'EOF' > build.gradle
-buildscript {
-    repositories {
-        google()
-        mavenCentral()
-    }
-    dependencies {
-        classpath 'com.android.tools.build:gradle:8.2.2'
-    }
+plugins {
+    id 'com.android.application' version '8.2.2' apply false
 }
 EOF
 
-# 3. App build.gradle
-mkdir -p app
+# 3. gradle.properties
+cat << 'EOF' > gradle.properties
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+android.nonTransitiveRClass=true
+EOF
+
+# 4. App directory layout
+mkdir -p app/src/main/res/values
+mkdir -p app/src/main/res/values-night
+mkdir -p app/src/main/java/com/example/eyedropreminder
+
+# 5. app/build.gradle
 cat << 'EOF' > app/build.gradle
 plugins {
     id 'com.android.application'
@@ -49,7 +54,7 @@ android {
 
     defaultConfig {
         applicationId "com.example.eyedropreminder"
-        minSdk 24
+        minSdk 21
         targetSdk 34
         versionCode 1
         versionName "1.0"
@@ -60,101 +65,76 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
-        debug {
-            applicationIdSuffix ".debug"
-            debuggable true
-        }
     }
-
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
     }
 }
 
 dependencies {
-    // 100% native Android framework - zero external dependencies
+    // Pure offline native Android SDK
 }
 EOF
 
-# 4. Create Day/Night Styles for Native Dark & Light Dialogs & Pickers
-mkdir -p app/src/main/res/values
-cat << 'EOF' > app/src/main/res/values/styles.xml
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Light Mode Base Theme -->
-    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:forceDarkAllowed">true</item>
-    </style>
-</resources>
-EOF
-
-mkdir -p app/src/main/res/values-night
-cat << 'EOF' > app/src/main/res/values-night/styles.xml
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Dark Mode Base Theme: dark background, white text on pickers & dialogs -->
-    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
-    </style>
-</resources>
-EOF
-
-# 5. AndroidManifest.xml referencing @style/AppTheme
-mkdir -p app/src/main
+# 6. AndroidManifest.xml
 cat << 'EOF' > app/src/main/AndroidManifest.xml
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.example.eyedropreminder">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Permissions for Bulletproof Alarms & Notifications -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:allowBackup="true"
         android:icon="@android:drawable/ic_popup_reminder"
-        android:label="Eye Drop Reminder"
+        android:label="EyeDrop Recovery"
         android:roundIcon="@android:drawable/ic_popup_reminder"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
+        android:theme="@style/Theme.EyeDropReminder">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop">
+            android:configChanges="orientation|screenSize|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <!-- Ringing Alarm Service -->
         <service
             android:name=".AlarmSoundService"
+            android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
-        <!-- Receivers -->
         <receiver
             android:name=".AlarmReceiver"
+            android:enabled="true"
             android:exported="false" />
 
         <receiver
             android:name=".NotificationActionReceiver"
+            android:enabled="true"
             android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"
+            android:enabled="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
 
@@ -162,4 +142,28 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
 </manifest>
 EOF
 
-echo "Project configuration with full Dark/Light support created successfully."
+# 7. Light Theme (styles.xml)
+cat << 'EOF' > app/src/main/res/values/styles.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.EyeDropReminder" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#D81B60</item>
+        <item name="android:windowBackground">#F5F5F7</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+    </style>
+</resources>
+EOF
+
+# 8. Dark Theme (values-night/styles.xml)
+cat << 'EOF' > app/src/main/res/values-night/styles.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.EyeDropReminder" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#121212</item>
+        <item name="android:windowBackground">#121212</item>
+        <item name="android:navigationBarColor">#1E1E1E</item>
+    </style>
+</resources>
+EOF
+
+echo "Step 1: Project configuration, manifest, and themes setup successfully."

@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-echo "====================================================="
-echo "Generating Adaptive Programmatic UI & Timing Flow..."
-echo "====================================================="
+echo "=== [3/3] Generating Adaptive Programmatic UI & Timing Flow ==="
 
 PACKAGE_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$PACKAGE_DIR"
@@ -17,13 +15,10 @@ import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Context;
 import android.content.DialogInterface;
-import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.os.Build;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -33,7 +28,6 @@ import android.widget.Button;
 import android.widget.DatePicker;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -57,15 +51,14 @@ public class MainActivity extends Activity {
     private String currentEye = "LEFT"; // "LEFT" (Pink) or "RIGHT" (Green)
     private int currentSubTab = 0; // 0 = Today's Schedule, 1 = Medication Dashboard
 
-    // Colors
+    // Eye Theme Colors
     private static final int COLOR_LEFT_PINK = Color.parseColor("#D81B60");
-    private static final int COLOR_LEFT_PINK_DARK = Color.parseColor("#AD1457");
     private static final int COLOR_LEFT_PINK_LIGHT = Color.parseColor("#FCE4EC");
 
     private static final int COLOR_RIGHT_GREEN = Color.parseColor("#2E7D32");
-    private static final int COLOR_RIGHT_GREEN_DARK = Color.parseColor("#1B5E20");
     private static final int COLOR_RIGHT_GREEN_LIGHT = Color.parseColor("#E8F5E9");
 
+    // Dose Status Colors
     private static final int COLOR_STATUS_TAKEN = Color.parseColor("#2E7D32");
     private static final int COLOR_STATUS_MISSED = Color.parseColor("#E65100");
     private static final int COLOR_STATUS_UPCOMING = Color.parseColor("#1565C0");
@@ -82,7 +75,6 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         dbHelper = DatabaseHelper.getInstance(this);
 
-        // Check if intent passed a specific eye
         if (getIntent() != null && getIntent().hasExtra("select_eye")) {
             String eye = getIntent().getStringExtra("select_eye");
             if ("RIGHT".equalsIgnoreCase(eye)) {
@@ -92,7 +84,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        // Alarm silencing when app is opened
+        // Silence active ringing when user enters app
         AlarmSoundService.stopRinging(this);
 
         buildMainLayout();
@@ -267,7 +259,7 @@ public class MainActivity extends Activity {
 
         contentContainer = new LinearLayout(this);
         contentContainer.setOrientation(LinearLayout.VERTICAL);
-        contentContainer.setPadding(dp(16), dp(16), dp(16), dp(80)); // Bottom padding for FAB space
+        contentContainer.setPadding(dp(16), dp(16), dp(16), dp(80));
 
         scrollView.addView(contentContainer);
         rootLayout.addView(scrollView, scrollLp);
@@ -1129,6 +1121,5 @@ public class MainActivity extends Activity {
     }
 }
 EOF
-echo "Step 2: Adaptive Programmatic UI and Schedule Engine written successfully."
-EOF
-chmod +x .github/workflows/setup_ui_main.sh
+
+echo "Step 3: Adaptive Programmatic UI and Schedule Engine written successfully."
