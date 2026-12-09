@@ -2,11 +2,14 @@ name: Build Eye Drop Reminder APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
   workflow_dispatch:
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -18,59 +21,32 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
+          cache: gradle
 
-      - name: Locate and Execute Setup Scripts
+      - name: Run Setup Scripts (Parts 1, 2, and 3)
         run: |
-          echo "=== Workspace contents ==="
-          ls -la
-          
-          # Function to find and run a script from the root workspace
-          run_script() {
-            SCRIPT_NAME="$1"
-            echo "Searching for $SCRIPT_NAME..."
-            FOUND_PATH=$(find . -name "$SCRIPT_NAME" | head -n 1)
-            
-            if [ -z "$FOUND_PATH" ]; then
-              echo "ERROR: Could not find $SCRIPT_NAME in the repository!"
-              echo "Current files in repository:"
-              find . -maxdepth 3 -not -path '*/.*'
-              exit 1
-            fi
-            
-            echo "Executing $FOUND_PATH from root workspace..."
-            chmod +x "$FOUND_PATH"
-            bash "$FOUND_PATH"
-          }
+          chmod +x .github/workflows/setup_project.sh
+          chmod +x .github/workflows/setup_data_and_alarms.sh
+          chmod +x .github/workflows/setup_ui_main.sh
 
-          # Run all three setup scripts in sequence
-          run_script "setup_project.sh"
-          run_script "setup_data_and_alarms.sh"
-          run_script "setup_ui_main.sh"
+          echo "Running Part 1: Project & Manifest Setup..."
+          bash .github/workflows/setup_project.sh
 
-      - name: Generate Gradle Wrapper
-        run: |
-          if [ ! -f "gradlew" ]; then
-            gradle wrapper --gradle-version 8.5
-          fi
-          chmod +x gradlew
+          echo "Running Part 2: Data Models & Alarm Services..."
+          bash .github/workflows/setup_data_and_alarms.sh
+
+          echo "Running Part 3: UI Layouts & MainActivity..."
+          bash .github/workflows/setup_ui_main.sh
+
+      - name: Grant Execute Permission to Gradlew
+        run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: ./gradlew assembleDebug --stacktrace
 
-      - name: Locate and Verify APK
-        id: find_apk
-        run: |
-          APK_FILE=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          if [ -z "$APK_FILE" ]; then
-            echo "ERROR: APK build failed to produce an output file."
-            exit 1
-          fi
-          echo "Found APK at: $APK_FILE"
-          echo "apk_path=$APK_FILE" >> $GITHUB_OUTPUT
-
-      - name: Upload APK Artifact
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EyeDropReminder-APK
-          path: ${{ steps.find_apk.outputs.apk_path }}
-          retention-days: 14
+          name: eyedrop-reminder-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
