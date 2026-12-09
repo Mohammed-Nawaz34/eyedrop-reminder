@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-echo "=== [1/3] Configuring Project, Gradle, Manifest, and Styles ==="
+echo "=== [1/3] Configuring Project, Gradle, Manifest, and SingleTop LaunchMode ==="
 
 # 1. Root settings.gradle
 cat << 'EOF' > settings.gradle
@@ -77,7 +77,7 @@ dependencies {
 }
 EOF
 
-# 6. AndroidManifest.xml
+# 6. AndroidManifest.xml (with singleTop launch mode for instant notification response)
 cat << 'EOF' > app/src/main/AndroidManifest.xml
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -102,6 +102,7 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -166,4 +167,4 @@ cat << 'EOF' > app/src/main/res/values-night/styles.xml
 </resources>
 EOF
 
-echo "Step 1: Project configuration, manifest, and themes setup successfully."
+echo "Step 1 completed successfully."

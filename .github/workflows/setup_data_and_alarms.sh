@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-echo "=== [2/3] Generating Data Models, SQLite Database, and Independent Alarm Services ==="
+echo "=== [2/3] Generating Data Models, SQLite Database, and Reliable Notification Alarm System ==="
 
 PACKAGE_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$PACKAGE_DIR"
@@ -629,11 +629,15 @@ public class AlarmSoundService extends Service {
         boolean isLeft = "LEFT".equalsIgnoreCase(eye);
         String eyeDisplay = isLeft ? "🌸 LEFT EYE" : "🌿 RIGHT EYE";
         String title = eyeDisplay + ": " + (medName != null ? medName : "Eye Drop");
-        String text = "Scheduled: " + scheduledTime + " • Tap to mark dose taken";
+        String text = "Scheduled: " + scheduledTime + " • Tap to open";
 
+        // Guaranteed App Launch Intent
         Intent openIntent = new Intent(this, MainActivity.class);
-        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        openIntent.setAction("com.example.eyedropreminder.ACTION_VIEW_DROP_" + notifId);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         openIntent.putExtra("select_eye", eye);
+        openIntent.putExtra("notif_id", notifId);
+
         PendingIntent piContent = PendingIntent.getActivity(
                 this,
                 notifId,
@@ -690,8 +694,7 @@ public class AlarmSoundService extends Service {
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
                 .setContentIntent(piContent)
                 .setDeleteIntent(piDismiss)
-                .setAutoCancel(false)
-                .setOngoing(true)
+                .setAutoCancel(true)
                 .setColor(isLeft ? Color.parseColor("#D81B60") : Color.parseColor("#2E7D32"))
                 .setGroup("EYEDROP_NOTIF_" + notifId);
 
