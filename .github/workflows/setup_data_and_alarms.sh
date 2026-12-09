@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-echo "=== STEP 1: Setting up Models, Database, and Alarms ==="
+echo "=== STEP 1: Setting up Models, Database, and Alarms with Direct 'Mark as Taken' Notification Action ==="
 
 APP_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$APP_DIR"
@@ -525,6 +525,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 }
 EOF
+
 # 6. AlarmSoundService.java
 cat << 'EOF' > "$APP_DIR/AlarmSoundService.java"
 package com.example.eyedropreminder;
@@ -551,6 +552,7 @@ public class AlarmSoundService extends Service {
     public static final String CHANNEL_ID = "eyedrop_alarm_channel_v3";
     public static final String ACTION_SILENCE = "com.example.eyedropreminder.ACTION_SILENCE";
     public static final String ACTION_DISMISS = "com.example.eyedropreminder.ACTION_DISMISS";
+    public static final String ACTION_MARK_TAKEN = "com.example.eyedropreminder.ACTION_MARK_TAKEN";
 
     private MediaPlayer mediaPlayer;
     private Vibrator vibrator;
@@ -567,7 +569,7 @@ public class AlarmSoundService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && (ACTION_SILENCE.equals(intent.getAction()) || ACTION_DISMISS.equals(intent.getAction()))) {
+        if (intent != null && (ACTION_SILENCE.equals(intent.getAction()) || ACTION_DISMISS.equals(intent.getAction()) || ACTION_MARK_TAKEN.equals(intent.getAction()))) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -575,6 +577,8 @@ public class AlarmSoundService extends Service {
         String medName = intent != null && intent.getStringExtra("med_name") != null ? intent.getStringExtra("med_name") : "Eye Drop";
         String eye = intent != null && intent.getStringExtra("eye") != null ? intent.getStringExtra("eye") : "Recovery";
         String scheduledTime = intent != null && intent.getStringExtra("scheduled_time") != null ? intent.getStringExtra("scheduled_time") : "";
+        long medId = intent != null ? intent.getLongExtra("med_id", -1) : -1;
+        int doseIndex = intent != null ? intent.getIntExtra("dose_index", -1) : -1;
         int notifId = intent != null ? intent.getIntExtra("notif_id", 1001) : 1001;
 
         createNotificationChannel();
@@ -583,15 +587,26 @@ public class AlarmSoundService extends Service {
         openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent contentPendingIntent = PendingIntent.getActivity(this, notifId, openIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
 
+        // 1. Mark As Taken Intent directly from notification
+        Intent takenIntent = new Intent(this, NotificationActionReceiver.class);
+        takenIntent.setAction(ACTION_MARK_TAKEN);
+        takenIntent.putExtra("notif_id", notifId);
+        takenIntent.putExtra("med_id", medId);
+        takenIntent.putExtra("dose_index", doseIndex);
+        takenIntent.putExtra("scheduled_time", scheduledTime);
+        PendingIntent takenPendingIntent = PendingIntent.getBroadcast(this, notifId + 1, takenIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
+
+        // 2. Silence Intent
         Intent silenceIntent = new Intent(this, NotificationActionReceiver.class);
         silenceIntent.setAction(ACTION_SILENCE);
         silenceIntent.putExtra("notif_id", notifId);
-        PendingIntent silencePendingIntent = PendingIntent.getBroadcast(this, notifId + 1, silenceIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
+        PendingIntent silencePendingIntent = PendingIntent.getBroadcast(this, notifId + 2, silenceIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
 
+        // 3. Dismiss Intent (on swipe)
         Intent dismissIntent = new Intent(this, NotificationActionReceiver.class);
         dismissIntent.setAction(ACTION_DISMISS);
         dismissIntent.putExtra("notif_id", notifId);
-        PendingIntent dismissPendingIntent = PendingIntent.getBroadcast(this, notifId + 2, dismissIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
+        PendingIntent dismissPendingIntent = PendingIntent.getBroadcast(this, notifId + 3, dismissIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
 
         String eyeLabel = "LEFT".equalsIgnoreCase(eye) ? "Left Eye (Pink)" : "Right Eye (Green)";
         String timeDisplay = !scheduledTime.isEmpty() ? DateUtils.format12Hour(scheduledTime) : "Now";
@@ -615,6 +630,9 @@ public class AlarmSoundService extends Service {
             builder.setCategory(Notification.CATEGORY_ALARM);
         }
 
+        // Action 1: Mark As Taken
+        builder.addAction(android.R.drawable.checkbox_on_background, "✓ MARK AS TAKEN", takenPendingIntent);
+        // Action 2: Silence
         builder.addAction(android.R.drawable.ic_lock_power_off, "🔕 SILENCE", silencePendingIntent);
 
         Notification notification = builder.build();
@@ -725,6 +743,8 @@ public class AlarmReceiver extends BroadcastReceiver {
             serviceIntent.putExtra("med_name", intent.getStringExtra("med_name"));
             serviceIntent.putExtra("eye", intent.getStringExtra("eye"));
             serviceIntent.putExtra("scheduled_time", intent.getStringExtra("scheduled_time"));
+            serviceIntent.putExtra("med_id", intent.getLongExtra("med_id", -1));
+            serviceIntent.putExtra("dose_index", intent.getIntExtra("dose_index", -1));
             serviceIntent.putExtra("notif_id", intent.getIntExtra("notif_id", 1001));
         }
 
@@ -750,11 +770,24 @@ public class NotificationActionReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         AlarmSoundService.stopRinging(context);
+
         if (intent != null) {
             int notifId = intent.getIntExtra("notif_id", -1);
             if (notifId != -1) {
                 NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
                 if (nm != null) nm.cancel(notifId);
+            }
+
+            // Handle Direct "Mark As Taken" from Notification Banner
+            if (AlarmSoundService.ACTION_MARK_TAKEN.equals(intent.getAction())) {
+                long medId = intent.getLongExtra("med_id", -1);
+                int doseIndex = intent.getIntExtra("dose_index", -1);
+                String scheduledTime = intent.getStringExtra("scheduled_time");
+                if (medId != -1 && doseIndex != -1) {
+                    String todayStr = DateUtils.getTodayDateString();
+                    DatabaseHelper.getInstance(context).setDoseTaken(todayStr, medId, doseIndex, scheduledTime, true);
+                    AlarmScheduler.rescheduleAll(context);
+                }
             }
         }
     }
@@ -928,6 +961,8 @@ public class AlarmScheduler {
             intent.putExtra("med_name", item.getMedName());
             intent.putExtra("eye", item.getEye());
             intent.putExtra("scheduled_time", item.getScheduledTime());
+            intent.putExtra("med_id", item.getMedId());
+            intent.putExtra("dose_index", item.getDoseIndex());
             intent.putExtra("notif_id", reqCode);
 
             PendingIntent pi = PendingIntent.getBroadcast(
@@ -947,4 +982,4 @@ public class AlarmScheduler {
 }
 EOF
 
-echo "STEP 1 COMPLETE: All backend models, database, and alarm receivers generated successfully."
+echo "STEP 1 COMPLETE: All backend models, database, and notification actions generated successfully."
