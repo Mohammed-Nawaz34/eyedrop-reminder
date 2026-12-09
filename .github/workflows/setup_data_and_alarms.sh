@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-echo "=== STEP 1: Setting up Models, Database, and Alarms with Direct 'Mark as Taken' Notification Action ==="
+echo "=== STEP 1: Setting up Models, Database, and Multi-Eye Simultaneous Alarms ==="
 
 APP_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$APP_DIR"
@@ -587,7 +587,7 @@ public class AlarmSoundService extends Service {
         openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent contentPendingIntent = PendingIntent.getActivity(this, notifId, openIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
 
-        // 1. Mark As Taken Intent directly from notification
+        // 1. Mark As Taken Intent
         Intent takenIntent = new Intent(this, NotificationActionReceiver.class);
         takenIntent.setAction(ACTION_MARK_TAKEN);
         takenIntent.putExtra("notif_id", notifId);
@@ -620,7 +620,7 @@ public class AlarmSoundService extends Service {
         }
 
         builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("💧 Eye Drop Due: " + medName)
+                .setContentTitle("💧 Eye Drop Due: " + medName + " (" + eyeLabel + ")")
                 .setContentText("Time for " + eyeLabel + " dose at " + timeDisplay)
                 .setContentIntent(contentPendingIntent)
                 .setDeleteIntent(dismissPendingIntent)
@@ -637,10 +637,17 @@ public class AlarmSoundService extends Service {
 
         Notification notification = builder.build();
 
+        // 1. Keep foreground service alive
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(notifId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            startForeground(99999, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         } else {
-            startForeground(notifId, notification);
+            startForeground(99999, notification);
+        }
+
+        // 2. Explicitly post EACH notification individually to NotificationManager so both eyes show distinct cards
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            nm.notify(notifId, notification);
         }
 
         playRingtoneAndVibrate();
@@ -773,9 +780,12 @@ public class NotificationActionReceiver extends BroadcastReceiver {
 
         if (intent != null) {
             int notifId = intent.getIntExtra("notif_id", -1);
-            if (notifId != -1) {
-                NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-                if (nm != null) nm.cancel(notifId);
+            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                if (notifId != -1) {
+                    nm.cancel(notifId);
+                }
+                nm.cancel(99999);
             }
 
             // Handle Direct "Mark As Taken" from Notification Banner
@@ -955,7 +965,8 @@ public class AlarmScheduler {
 
             if (alarmCal.before(now)) continue;
 
-            int reqCode = (int) (item.getMedId() * 10000 + (itemMins * 10) + item.getDoseIndex());
+            int eyePrefix = "LEFT".equalsIgnoreCase(item.getEye()) ? 100000 : 200000;
+            int reqCode = (int) (eyePrefix + (item.getMedId() * 1000) + (itemMins * 10) + item.getDoseIndex());
 
             Intent intent = new Intent(context, AlarmReceiver.class);
             intent.putExtra("med_name", item.getMedName());
@@ -982,4 +993,4 @@ public class AlarmScheduler {
 }
 EOF
 
-echo "STEP 1 COMPLETE: All backend models, database, and notification actions generated successfully."
+echo "STEP 1 COMPLETE: All backend models, database, and simultaneous multi-eye alarms generated successfully."
