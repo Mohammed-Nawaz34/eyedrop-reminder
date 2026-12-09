@@ -546,7 +546,6 @@ import android.os.Build;
 import android.os.IBinder;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
-import androidx.core.app.NotificationCompat;
 
 public class AlarmSoundService extends Service {
     public static final String CHANNEL_ID = "eyedrop_alarm_channel_v3";
@@ -597,17 +596,28 @@ public class AlarmSoundService extends Service {
         String eyeLabel = "LEFT".equalsIgnoreCase(eye) ? "Left Eye (Pink)" : "Right Eye (Green)";
         String timeDisplay = !scheduledTime.isEmpty() ? DateUtils.format12Hour(scheduledTime) : "Now";
 
-        Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        Notification.Builder builder;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            builder = new Notification.Builder(this, CHANNEL_ID);
+        } else {
+            builder = new Notification.Builder(this);
+            builder.setPriority(Notification.PRIORITY_MAX);
+        }
+
+        builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("💧 Eye Drop Due: " + medName)
                 .setContentText("Time for " + eyeLabel + " dose at " + timeDisplay)
-                .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setContentIntent(contentPendingIntent)
                 .setDeleteIntent(dismissPendingIntent)
-                .setAutoCancel(true)
-                .addAction(android.R.drawable.ic_lock_power_off, "🔕 SILENCE", silencePendingIntent)
-                .build();
+                .setAutoCancel(true);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            builder.setCategory(Notification.CATEGORY_ALARM);
+        }
+
+        builder.addAction(android.R.drawable.ic_lock_power_off, "🔕 SILENCE", silencePendingIntent);
+
+        Notification notification = builder.build();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(notifId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
