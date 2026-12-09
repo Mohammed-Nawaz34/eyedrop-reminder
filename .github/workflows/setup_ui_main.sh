@@ -1129,3 +1129,6 @@ public class MainActivity extends Activity {
     }
 }
 EOF
+echo "Step 2: Adaptive Programmatic UI and Schedule Engine written successfully."
+EOF
+chmod +x .github/workflows/setup_ui_main.sh
