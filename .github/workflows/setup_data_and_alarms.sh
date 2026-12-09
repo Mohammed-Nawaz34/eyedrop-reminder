@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-echo "=== STEP 1: Setting up Models, Database, and Multi-Eye Simultaneous Alarms ==="
+echo "=== STEP 1: Setting up Models, Database, and Clean 1-to-1 Alarms ==="
 
 APP_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$APP_DIR"
@@ -548,12 +548,16 @@ import android.os.IBinder;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public class AlarmSoundService extends Service {
     public static final String CHANNEL_ID = "eyedrop_alarm_channel_v3";
     public static final String ACTION_SILENCE = "com.example.eyedropreminder.ACTION_SILENCE";
     public static final String ACTION_DISMISS = "com.example.eyedropreminder.ACTION_DISMISS";
     public static final String ACTION_MARK_TAKEN = "com.example.eyedropreminder.ACTION_MARK_TAKEN";
 
+    private static final Set<Integer> activeNotifIds = new HashSet<>();
     private MediaPlayer mediaPlayer;
     private Vibrator vibrator;
 
@@ -584,29 +588,29 @@ public class AlarmSoundService extends Service {
         createNotificationChannel();
 
         Intent openIntent = new Intent(this, MainActivity.class);
-        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent contentPendingIntent = PendingIntent.getActivity(this, notifId, openIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
 
-        // 1. Mark As Taken Intent
+        // 1. Mark As Taken Intent with isolated Request Code
         Intent takenIntent = new Intent(this, NotificationActionReceiver.class);
         takenIntent.setAction(ACTION_MARK_TAKEN);
         takenIntent.putExtra("notif_id", notifId);
         takenIntent.putExtra("med_id", medId);
         takenIntent.putExtra("dose_index", doseIndex);
         takenIntent.putExtra("scheduled_time", scheduledTime);
-        PendingIntent takenPendingIntent = PendingIntent.getBroadcast(this, notifId + 1, takenIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
+        PendingIntent takenPendingIntent = PendingIntent.getBroadcast(this, (notifId * 7) + 1, takenIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
 
-        // 2. Silence Intent
+        // 2. Silence Intent with isolated Request Code
         Intent silenceIntent = new Intent(this, NotificationActionReceiver.class);
         silenceIntent.setAction(ACTION_SILENCE);
         silenceIntent.putExtra("notif_id", notifId);
-        PendingIntent silencePendingIntent = PendingIntent.getBroadcast(this, notifId + 2, silenceIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
+        PendingIntent silencePendingIntent = PendingIntent.getBroadcast(this, (notifId * 7) + 2, silenceIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
 
-        // 3. Dismiss Intent (on swipe)
+        // 3. Dismiss Intent with isolated Request Code
         Intent dismissIntent = new Intent(this, NotificationActionReceiver.class);
         dismissIntent.setAction(ACTION_DISMISS);
         dismissIntent.putExtra("notif_id", notifId);
-        PendingIntent dismissPendingIntent = PendingIntent.getBroadcast(this, notifId + 3, dismissIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
+        PendingIntent dismissPendingIntent = PendingIntent.getBroadcast(this, (notifId * 7) + 3, dismissIntent, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
 
         String eyeLabel = "LEFT".equalsIgnoreCase(eye) ? "Left Eye (Pink)" : "Right Eye (Green)";
         String timeDisplay = !scheduledTime.isEmpty() ? DateUtils.format12Hour(scheduledTime) : "Now";
@@ -637,18 +641,20 @@ public class AlarmSoundService extends Service {
 
         Notification notification = builder.build();
 
-        // 1. Keep foreground service alive
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(99999, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        // CLEAN 1:1 POSTING - Prevents duplicate notifications
+        if (activeNotifIds.isEmpty()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(notifId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            } else {
+                startForeground(notifId, notification);
+            }
         } else {
-            startForeground(99999, notification);
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.notify(notifId, notification);
+            }
         }
-
-        // 2. Explicitly post EACH notification individually to NotificationManager so both eyes show distinct cards
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) {
-            nm.notify(notifId, notification);
-        }
+        activeNotifIds.add(notifId);
 
         playRingtoneAndVibrate();
         return START_NOT_STICKY;
@@ -711,6 +717,7 @@ public class AlarmSoundService extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        activeNotifIds.clear();
         if (mediaPlayer != null) {
             try {
                 if (mediaPlayer.isPlaying()) mediaPlayer.stop();
@@ -781,11 +788,8 @@ public class NotificationActionReceiver extends BroadcastReceiver {
         if (intent != null) {
             int notifId = intent.getIntExtra("notif_id", -1);
             NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) {
-                if (notifId != -1) {
-                    nm.cancel(notifId);
-                }
-                nm.cancel(99999);
+            if (nm != null && notifId != -1) {
+                nm.cancel(notifId);
             }
 
             // Handle Direct "Mark As Taken" from Notification Banner
@@ -993,4 +997,4 @@ public class AlarmScheduler {
 }
 EOF
 
-echo "STEP 1 COMPLETE: All backend models, database, and simultaneous multi-eye alarms generated successfully."
+echo "STEP 1 COMPLETE: Clean 1-to-1 alarm notifications successfully configured."
