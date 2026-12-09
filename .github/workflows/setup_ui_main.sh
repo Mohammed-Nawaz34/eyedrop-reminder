@@ -1,12 +1,12 @@
-#!/usr/bin/env bash
+#!/bin/bash
 set -e
 
-echo "=== [Step 2] Building Complete Native UI (MainActivity.java) ==="
+echo "=== STEP 2: Setting up Intuitive Dosage, Interval & Badges UI ==="
 
-PACKAGE_DIR="app/src/main/java/com/example/eyedropreminder"
-mkdir -p "$PACKAGE_DIR"
+APP_DIR="app/src/main/java/com/example/eyedropreminder"
+mkdir -p "$APP_DIR"
 
-cat << 'EOF' > "$PACKAGE_DIR/MainActivity.java"
+cat << 'EOF' > "$APP_DIR/MainActivity.java"
 package com.example.eyedropreminder;
 
 import android.app.Activity;
@@ -15,17 +15,12 @@ import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Context;
 import android.content.DialogInterface;
-import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.PowerManager;
-import android.provider.Settings;
-import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -43,1196 +38,1063 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
-import java.util.Locale;
 
 public class MainActivity extends Activity {
 
-    // Brand Eye Colors
-    private static final int COLOR_LEFT_PINK_PRIMARY   = Color.parseColor("#D81B60");
-    private static final int COLOR_LEFT_PINK_ACCENT    = Color.parseColor("#EC407A");
-    private static final int COLOR_RIGHT_GREEN_PRIMARY = Color.parseColor("#2E7D32");
-    private static final int COLOR_RIGHT_GREEN_ACCENT  = Color.parseColor("#66BB6A");
+    private String currentEye = "LEFT"; // "LEFT" or "RIGHT"
+    private int currentTab = 0; // 0 = Schedule, 1 = Dashboard
 
-    // Status Colors
-    private static final int COLOR_STATUS_TAKEN_BG     = Color.parseColor("#16A34A");
-    private static final int COLOR_STATUS_MISSED_BG    = Color.parseColor("#D97706");
-    private static final int COLOR_STATUS_UPCOMING_BG  = Color.parseColor("#2563EB");
-
-    // State Variables
-    private DatabaseHelper dbHelper;
-    private String selectedEye = "LEFT";
-    private int selectedTab = 0; // 0 = Schedule, 1 = Dashboard
-    private Calendar currentDate = Calendar.getInstance();
-
-    // UI Containers
     private LinearLayout rootLayout;
-    private LinearLayout headerLayout;
-    private LinearLayout eyeTabContainer;
-    private LinearLayout subTabContainer;
-    private LinearLayout dateNavContainer;
-    private ScrollView contentScrollView;
+    private Button btnLeftEye;
+    private Button btnRightEye;
+    private Button btnTabSchedule;
+    private Button btnTabDashboard;
     private LinearLayout contentContainer;
-
-    // Navigation Views
-    private TextView btnLeftEyeTab;
-    private TextView btnRightEyeTab;
-    private TextView btnScheduleTab;
-    private TextView btnDashboardTab;
-    private TextView tvDateDisplay;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        dbHelper = DatabaseHelper.getInstance(this);
-
-        // Instantly silence any ringing alarm when app opens
         AlarmSoundService.stopRinging(this);
-
-        buildProgrammaticUI();
-        checkBatteryOptimization();
+        buildMainLayout();
+        refreshUI();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         AlarmSoundService.stopRinging(this);
-        refreshCurrentView();
+        refreshUI();
     }
 
-    private boolean isNightMode() {
-        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    private boolean isDarkMode() {
+        int nightMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return nightMode == Configuration.UI_MODE_NIGHT_YES;
     }
 
-    private int getSurfaceColor() {
-        return isNightMode() ? Color.parseColor("#121212") : Color.parseColor("#F8F9FA");
+    private int dpToPx(int dp) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, getResources().getDisplayMetrics());
     }
 
-    private int getCardBgColor() {
-        return isNightMode() ? Color.parseColor("#1E1E1E") : Color.parseColor("#FFFFFF");
+    private int getPrimaryEyeColor() {
+        return "LEFT".equals(currentEye) ? Color.parseColor("#D81B60") : Color.parseColor("#2E7D32");
     }
 
-    private int getCardBorderColor() {
-        return isNightMode() ? Color.parseColor("#2D2D2D") : Color.parseColor("#E2E8F0");
+    private int getAccentEyeColor() {
+        return "LEFT".equals(currentEye) ? Color.parseColor("#EC407A") : Color.parseColor("#66BB6A");
     }
 
-    private int getPrimaryTextColor() {
-        return isNightMode() ? Color.parseColor("#F1F5F9") : Color.parseColor("#0F172A");
-    }
+    private void buildMainLayout() {
+        boolean isDark = isDarkMode();
+        int bgColor = isDark ? Color.parseColor("#121212") : Color.parseColor("#F8F9FA");
 
-    private int getSecondaryTextColor() {
-        return isNightMode() ? Color.parseColor("#94A3B8") : Color.parseColor("#64748B");
-    }
-
-    private int getActiveEyePrimaryColor() {
-        return "LEFT".equals(selectedEye) ? COLOR_LEFT_PINK_PRIMARY : COLOR_RIGHT_GREEN_PRIMARY;
-    }
-
-    private void buildProgrammaticUI() {
         rootLayout = new LinearLayout(this);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
-        rootLayout.setBackgroundColor(getSurfaceColor());
-        rootLayout.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        rootLayout.setBackgroundColor(bgColor);
+        rootLayout.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        buildHeader();
-        rootLayout.addView(headerLayout);
+        // Top Eye Selector Bar
+        LinearLayout eyeBar = new LinearLayout(this);
+        eyeBar.setOrientation(LinearLayout.HORIZONTAL);
+        eyeBar.setPadding(dpToPx(12), dpToPx(12), dpToPx(12), dpToPx(8));
 
-        buildEyeTabs();
-        rootLayout.addView(eyeTabContainer);
+        btnLeftEye = new Button(this);
+        btnLeftEye.setText("LEFT EYE (Pink)");
+        btnLeftEye.setTypeface(Typeface.DEFAULT_BOLD);
+        btnLeftEye.setTextSize(15);
+        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, dpToPx(52), 1.0f);
+        p1.setMargins(0, 0, dpToPx(6), 0);
+        btnLeftEye.setLayoutParams(p1);
+        btnLeftEye.setOnClickListener(v -> {
+            currentEye = "LEFT";
+            refreshUI();
+        });
 
-        buildSubTabs();
-        rootLayout.addView(subTabContainer);
+        btnRightEye = new Button(this);
+        btnRightEye.setText("RIGHT EYE (Green)");
+        btnRightEye.setTypeface(Typeface.DEFAULT_BOLD);
+        btnRightEye.setTextSize(15);
+        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(0, dpToPx(52), 1.0f);
+        p2.setMargins(dpToPx(6), 0, 0, 0);
+        btnRightEye.setLayoutParams(p2);
+        btnRightEye.setOnClickListener(v -> {
+            currentEye = "RIGHT";
+            refreshUI();
+        });
 
-        buildDateNavigator();
-        rootLayout.addView(dateNavContainer);
+        eyeBar.addView(btnLeftEye);
+        eyeBar.addView(btnRightEye);
+        rootLayout.addView(eyeBar);
 
-        contentScrollView = new ScrollView(this);
-        contentScrollView.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
-        contentScrollView.setFillViewport(true);
+        // Sub-view Tab Switcher (Schedule vs Dashboard)
+        LinearLayout tabBar = new LinearLayout(this);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        tabBar.setPadding(dpToPx(12), 0, dpToPx(12), dpToPx(8));
 
+        btnTabSchedule = new Button(this);
+        btnTabSchedule.setText("Today's Schedule");
+        btnTabSchedule.setTypeface(Typeface.DEFAULT_BOLD);
+        btnTabSchedule.setTextSize(14);
+        LinearLayout.LayoutParams tp1 = new LinearLayout.LayoutParams(0, dpToPx(46), 1.0f);
+        tp1.setMargins(0, 0, dpToPx(4), 0);
+        btnTabSchedule.setLayoutParams(tp1);
+        btnTabSchedule.setOnClickListener(v -> {
+            currentTab = 0;
+            refreshUI();
+        });
+
+        btnTabDashboard = new Button(this);
+        btnTabDashboard.setText("Medication Dashboard");
+        btnTabDashboard.setTypeface(Typeface.DEFAULT_BOLD);
+        btnTabDashboard.setTextSize(14);
+        LinearLayout.LayoutParams tp2 = new LinearLayout.LayoutParams(0, dpToPx(46), 1.0f);
+        tp2.setMargins(dpToPx(4), 0, 0, 0);
+        btnTabDashboard.setLayoutParams(tp2);
+        btnTabDashboard.setOnClickListener(v -> {
+            currentTab = 1;
+            refreshUI();
+        });
+
+        tabBar.addView(btnTabSchedule);
+        tabBar.addView(btnTabDashboard);
+        rootLayout.addView(tabBar);
+
+        // Scrollable Content
+        ScrollView scrollView = new ScrollView(this);
+        scrollView.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
         contentContainer = new LinearLayout(this);
         contentContainer.setOrientation(LinearLayout.VERTICAL);
-        contentContainer.setPadding(dpToPx(16), dpToPx(12), dpToPx(16), dpToPx(32));
-        contentScrollView.addView(contentContainer);
+        contentContainer.setPadding(dpToPx(12), dpToPx(4), dpToPx(12), dpToPx(24));
+        scrollView.addView(contentContainer);
+        rootLayout.addView(scrollView);
 
-        rootLayout.addView(contentScrollView);
         setContentView(rootLayout);
-
-        refreshCurrentView();
     }
 
-    private void buildHeader() {
-        headerLayout = new LinearLayout(this);
-        headerLayout.setOrientation(LinearLayout.HORIZONTAL);
-        headerLayout.setGravity(Gravity.CENTER_VERTICAL);
-        headerLayout.setPadding(dpToPx(16), dpToPx(12), dpToPx(16), dpToPx(12));
-        headerLayout.setBackgroundColor(getCardBgColor());
+    private void refreshUI() {
+        boolean isDark = isDarkMode();
+        int activeEyeColor = getPrimaryEyeColor();
+        int defaultBtnColor = isDark ? Color.parseColor("#2C2C2C") : Color.parseColor("#E0E0E0");
+        int defaultTextColor = isDark ? Color.parseColor("#CCCCCC") : Color.parseColor("#444444");
 
-        LinearLayout titleCol = new LinearLayout(this);
-        titleCol.setOrientation(LinearLayout.VERTICAL);
-        titleCol.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
-
-        TextView tvTitle = new TextView(this);
-        tvTitle.setText("Eye Drop Recovery");
-        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        tvTitle.setTextColor(getPrimaryTextColor());
-        titleCol.addView(tvTitle);
-
-        TextView tvSub = new TextView(this);
-        tvSub.setText("Post-Cataract Surgery Manager");
-        tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tvSub.setTextColor(getSecondaryTextColor());
-        titleCol.addView(tvSub);
-
-        headerLayout.addView(titleCol);
-
-        Button btnStagger = new Button(this);
-        btnStagger.setText("⚙ Anti-Washout");
-        btnStagger.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        btnStagger.setTypeface(Typeface.DEFAULT_BOLD);
-        btnStagger.setTextColor(getPrimaryTextColor());
-        btnStagger.setBackground(createPillDrawable(getCardBorderColor(), dpToPx(16)));
-        btnStagger.setPadding(dpToPx(12), dpToPx(6), dpToPx(12), dpToPx(6));
-        btnStagger.setOnClickListener(v -> showStaggerDelayDialog());
-        headerLayout.addView(btnStagger);
-    }
-
-    private void buildEyeTabs() {
-        eyeTabContainer = new LinearLayout(this);
-        eyeTabContainer.setOrientation(LinearLayout.HORIZONTAL);
-        eyeTabContainer.setPadding(dpToPx(16), dpToPx(10), dpToPx(16), dpToPx(6));
-
-        btnLeftEyeTab = new TextView(this);
-        btnLeftEyeTab.setText("LEFT EYE (Pink)");
-        btnLeftEyeTab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        btnLeftEyeTab.setTypeface(Typeface.DEFAULT_BOLD);
-        btnLeftEyeTab.setGravity(Gravity.CENTER);
-        btnLeftEyeTab.setPadding(0, dpToPx(12), 0, dpToPx(12));
-        LinearLayout.LayoutParams lpLeft = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-        lpLeft.setMarginEnd(dpToPx(8));
-        btnLeftEyeTab.setLayoutParams(lpLeft);
-        btnLeftEyeTab.setOnClickListener(v -> {
-            selectedEye = "LEFT";
-            refreshCurrentView();
-        });
-        eyeTabContainer.addView(btnLeftEyeTab);
-
-        btnRightEyeTab = new TextView(this);
-        btnRightEyeTab.setText("RIGHT EYE (Green)");
-        btnRightEyeTab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        btnRightEyeTab.setTypeface(Typeface.DEFAULT_BOLD);
-        btnRightEyeTab.setGravity(Gravity.CENTER);
-        btnRightEyeTab.setPadding(0, dpToPx(12), 0, dpToPx(12));
-        LinearLayout.LayoutParams lpRight = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-        btnRightEyeTab.setLayoutParams(lpRight);
-        btnRightEyeTab.setOnClickListener(v -> {
-            selectedEye = "RIGHT";
-            refreshCurrentView();
-        });
-        eyeTabContainer.addView(btnRightEyeTab);
-    }
-
-    private void buildSubTabs() {
-        subTabContainer = new LinearLayout(this);
-        subTabContainer.setOrientation(LinearLayout.HORIZONTAL);
-        subTabContainer.setPadding(dpToPx(16), dpToPx(4), dpToPx(16), dpToPx(8));
-
-        btnScheduleTab = new TextView(this);
-        btnScheduleTab.setText("Today's Schedule");
-        btnScheduleTab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        btnScheduleTab.setTypeface(Typeface.DEFAULT_BOLD);
-        btnScheduleTab.setGravity(Gravity.CENTER);
-        btnScheduleTab.setPadding(0, dpToPx(8), 0, dpToPx(8));
-        LinearLayout.LayoutParams lpSched = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-        lpSched.setMarginEnd(dpToPx(8));
-        btnScheduleTab.setLayoutParams(lpSched);
-        btnScheduleTab.setOnClickListener(v -> {
-            selectedTab = 0;
-            refreshCurrentView();
-        });
-        subTabContainer.addView(btnScheduleTab);
-
-        btnDashboardTab = new TextView(this);
-        btnDashboardTab.setText("Medication Dashboard");
-        btnDashboardTab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        btnDashboardTab.setTypeface(Typeface.DEFAULT_BOLD);
-        btnDashboardTab.setGravity(Gravity.CENTER);
-        btnDashboardTab.setPadding(0, dpToPx(8), 0, dpToPx(8));
-        LinearLayout.LayoutParams lpDash = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-        btnDashboardTab.setLayoutParams(lpDash);
-        btnDashboardTab.setOnClickListener(v -> {
-            selectedTab = 1;
-            refreshCurrentView();
-        });
-        subTabContainer.addView(btnDashboardTab);
-    }
-
-    private void buildDateNavigator() {
-        dateNavContainer = new LinearLayout(this);
-        dateNavContainer.setOrientation(LinearLayout.HORIZONTAL);
-        dateNavContainer.setGravity(Gravity.CENTER_VERTICAL);
-        dateNavContainer.setPadding(dpToPx(16), dpToPx(4), dpToPx(16), dpToPx(10));
-
-        Button btnPrev = new Button(this);
-        btnPrev.setText("◀ PREV");
-        btnPrev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        btnPrev.setTypeface(Typeface.DEFAULT_BOLD);
-        btnPrev.setTextColor(getPrimaryTextColor());
-        btnPrev.setBackground(createCardDrawable(getCardBgColor(), getCardBorderColor(), dpToPx(8)));
-        btnPrev.setOnClickListener(v -> {
-            currentDate.add(Calendar.DAY_OF_MONTH, -1);
-            refreshCurrentView();
-        });
-        dateNavContainer.addView(btnPrev);
-
-        tvDateDisplay = new TextView(this);
-        tvDateDisplay.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
-        tvDateDisplay.setGravity(Gravity.CENTER);
-        tvDateDisplay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        tvDateDisplay.setTypeface(Typeface.DEFAULT_BOLD);
-        tvDateDisplay.setTextColor(getPrimaryTextColor());
-        tvDateDisplay.setOnClickListener(v -> {
-            currentDate = Calendar.getInstance();
-            refreshCurrentView();
-        });
-        dateNavContainer.addView(tvDateDisplay);
-
-        Button btnNext = new Button(this);
-        btnNext.setText("NEXT ▶");
-        btnNext.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        btnNext.setTypeface(Typeface.DEFAULT_BOLD);
-        btnNext.setTextColor(getPrimaryTextColor());
-        btnNext.setBackground(createCardDrawable(getCardBgColor(), getCardBorderColor(), dpToPx(8)));
-        btnNext.setOnClickListener(v -> {
-            currentDate.add(Calendar.DAY_OF_MONTH, 1);
-            refreshCurrentView();
-        });
-        dateNavContainer.addView(btnNext);
-    }
-
-    private void updateTabStyles() {
-        boolean isLeft = "LEFT".equals(selectedEye);
-
-        if (isLeft) {
-            btnLeftEyeTab.setBackground(createPillDrawable(COLOR_LEFT_PINK_PRIMARY, dpToPx(12)));
-            btnLeftEyeTab.setTextColor(Color.WHITE);
-            btnRightEyeTab.setBackground(createPillDrawable(getCardBgColor(), dpToPx(12)));
-            btnRightEyeTab.setTextColor(getSecondaryTextColor());
+        // Style Eye Buttons
+        if ("LEFT".equals(currentEye)) {
+            styleRoundedButton(btnLeftEye, Color.parseColor("#D81B60"), Color.WHITE);
+            styleRoundedButton(btnRightEye, defaultBtnColor, defaultTextColor);
         } else {
-            btnLeftEyeTab.setBackground(createPillDrawable(getCardBgColor(), dpToPx(12)));
-            btnLeftEyeTab.setTextColor(getSecondaryTextColor());
-            btnRightEyeTab.setBackground(createPillDrawable(COLOR_RIGHT_GREEN_PRIMARY, dpToPx(12)));
-            btnRightEyeTab.setTextColor(Color.WHITE);
+            styleRoundedButton(btnLeftEye, defaultBtnColor, defaultTextColor);
+            styleRoundedButton(btnRightEye, Color.parseColor("#2E7D32"), Color.WHITE);
         }
 
-        int activeColor = getActiveEyePrimaryColor();
-        if (selectedTab == 0) {
-            btnScheduleTab.setBackground(createPillDrawable(activeColor, dpToPx(8)));
-            btnScheduleTab.setTextColor(Color.WHITE);
-            btnDashboardTab.setBackground(createPillDrawable(getCardBgColor(), dpToPx(8)));
-            btnDashboardTab.setTextColor(getSecondaryTextColor());
-            dateNavContainer.setVisibility(View.VISIBLE);
+        // Style Tab Buttons
+        if (currentTab == 0) {
+            styleRoundedButton(btnTabSchedule, activeEyeColor, Color.WHITE);
+            styleRoundedButton(btnTabDashboard, defaultBtnColor, defaultTextColor);
         } else {
-            btnScheduleTab.setBackground(createPillDrawable(getCardBgColor(), dpToPx(8)));
-            btnScheduleTab.setTextColor(getSecondaryTextColor());
-            btnDashboardTab.setBackground(createPillDrawable(activeColor, dpToPx(8)));
-            btnDashboardTab.setTextColor(Color.WHITE);
-            dateNavContainer.setVisibility(View.GONE);
+            styleRoundedButton(btnTabSchedule, defaultBtnColor, defaultTextColor);
+            styleRoundedButton(btnTabDashboard, activeEyeColor, Color.WHITE);
         }
-    }
 
-    private void refreshCurrentView() {
-        updateTabStyles();
         contentContainer.removeAllViews();
 
-        if (selectedTab == 0) {
+        if (currentTab == 0) {
             renderScheduleView();
         } else {
             renderDashboardView();
         }
     }
 
-    // ---------------------------------------------------------------------------
-    // 1. TODAY'S SCHEDULE VIEW
-    // ---------------------------------------------------------------------------
+    private void styleRoundedButton(Button btn, int bgColor, int textColor) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(bgColor);
+        gd.setCornerRadius(dpToPx(10));
+        btn.setBackground(gd);
+        btn.setTextColor(textColor);
+    }
+
+    // ==========================================
+    // SCHEDULE VIEW
+    // ==========================================
     private void renderScheduleView() {
-        String yyyyMmDd = DateUtils.formatYyyyMmDd(currentDate);
-        String humanDate = DateUtils.formatHumanDate(currentDate);
-        boolean isToday = DateUtils.isToday(currentDate);
+        boolean isDark = isDarkMode();
+        int cardBg = isDark ? Color.parseColor("#1E1E1E") : Color.WHITE;
+        int textPrimary = isDark ? Color.WHITE : Color.parseColor("#111827");
+        int textSecondary = isDark ? Color.parseColor("#9CA3AF") : Color.parseColor("#6B7280");
 
-        tvDateDisplay.setText(humanDate + (isToday ? " (TODAY)" : ""));
+        List<DailyReminderItem> schedule = AlarmScheduler.getTodayScheduleForEye(this, currentEye);
 
-        List<DailyReminderItem> items = dbHelper.getDailySchedule(selectedEye, yyyyMmDd);
-        if (items.isEmpty()) {
-            renderEmptySchedule();
+        if (schedule.isEmpty()) {
+            TextView emptyTv = new TextView(this);
+            emptyTv.setText("No drops scheduled for " + ("LEFT".equals(currentEye) ? "Left Eye" : "Right Eye") + " today.\n\nGo to 'Medication Dashboard' to add your eye drop prescription.");
+            emptyTv.setTextSize(16);
+            emptyTv.setGravity(Gravity.CENTER);
+            emptyTv.setTextColor(textSecondary);
+            emptyTv.setPadding(dpToPx(24), dpToPx(48), dpToPx(24), dpToPx(24));
+            contentContainer.addView(emptyTv);
             return;
         }
 
-        int takenCount = 0;
-        for (DailyReminderItem item : items) {
-            if (item.isTaken()) takenCount++;
-        }
+        for (DailyReminderItem item : schedule) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dpToPx(16), dpToPx(16), dpToPx(16), dpToPx(16));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, 0, dpToPx(12));
+            card.setLayoutParams(lp);
 
-        LinearLayout progressCard = new LinearLayout(this);
-        progressCard.setOrientation(LinearLayout.HORIZONTAL);
-        progressCard.setGravity(Gravity.CENTER_VERTICAL);
-        progressCard.setPadding(dpToPx(16), dpToPx(12), dpToPx(16), dpToPx(12));
-        progressCard.setBackground(createCardDrawable(getCardBgColor(), getCardBorderColor(), dpToPx(12)));
-        LinearLayout.LayoutParams lpProgress = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpProgress.setMargins(0, 0, 0, dpToPx(16));
-        progressCard.setLayoutParams(lpProgress);
+            GradientDrawable gd = new GradientDrawable();
+            gd.setColor(cardBg);
+            gd.setCornerRadius(dpToPx(14));
+            if (!isDark) gd.setStroke(dpToPx(1), Color.parseColor("#E5E7EB"));
+            card.setBackground(gd);
 
-        TextView tvProg = new TextView(this);
-        tvProg.setText("Daily Progress: " + takenCount + " of " + items.size() + " doses completed");
-        tvProg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        tvProg.setTypeface(Typeface.DEFAULT_BOLD);
-        tvProg.setTextColor(getActiveEyePrimaryColor());
-        progressCard.addView(tvProg);
+            // Row 1: Time + Status Badge
+            LinearLayout topRow = new LinearLayout(this);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        contentContainer.addView(progressCard);
+            TextView tvTime = new TextView(this);
+            tvTime.setText("⏰ " + DateUtils.format12Hour(item.getScheduledTime()));
+            tvTime.setTextSize(20);
+            tvTime.setTypeface(Typeface.DEFAULT_BOLD);
+            tvTime.setTextColor(textPrimary);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
+            tvTime.setLayoutParams(tlp);
+            topRow.addView(tvTime);
 
-        for (DailyReminderItem item : items) {
-            contentContainer.addView(createScheduleCard(item, yyyyMmDd));
-        }
-    }
+            TextView tvStatus = new TextView(this);
+            tvStatus.setTextSize(12);
+            tvStatus.setTypeface(Typeface.DEFAULT_BOLD);
+            tvStatus.setPadding(dpToPx(10), dpToPx(4), dpToPx(10), dpToPx(4));
 
-    private void renderEmptySchedule() {
-        LinearLayout emptyLayout = new LinearLayout(this);
-        emptyLayout.setOrientation(LinearLayout.VERTICAL);
-        emptyLayout.setGravity(Gravity.CENTER);
-        emptyLayout.setPadding(dpToPx(24), dpToPx(48), dpToPx(24), dpToPx(48));
+            GradientDrawable statusGd = new GradientDrawable();
+            statusGd.setCornerRadius(dpToPx(6));
 
-        TextView tvIcon = new TextView(this);
-        tvIcon.setText("💧");
-        tvIcon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 48);
-        tvIcon.setGravity(Gravity.CENTER);
-        emptyLayout.addView(tvIcon);
+            if (item.isTaken()) {
+                statusGd.setColor(Color.parseColor("#16A34A"));
+                tvStatus.setText("✓ TAKEN (" + (item.getTakenTimestamp() != null ? item.getTakenTimestamp() : "") + ")");
+                tvStatus.setTextColor(Color.WHITE);
+            } else if (item.isMissed()) {
+                statusGd.setColor(Color.parseColor("#D97706"));
+                tvStatus.setText("! MISSED");
+                tvStatus.setTextColor(Color.WHITE);
+            } else {
+                statusGd.setColor(Color.parseColor("#2563EB"));
+                tvStatus.setText("UPCOMING");
+                tvStatus.setTextColor(Color.WHITE);
+            }
+            tvStatus.setBackground(statusGd);
+            topRow.addView(tvStatus);
+            card.addView(topRow);
 
-        TextView tvMsg = new TextView(this);
-        tvMsg.setText("No eye drops scheduled for " + selectedEye + " EYE on this date.");
-        tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        tvMsg.setTypeface(Typeface.DEFAULT_BOLD);
-        tvMsg.setTextColor(getPrimaryTextColor());
-        tvMsg.setGravity(Gravity.CENTER);
-        tvMsg.setPadding(0, dpToPx(12), 0, dpToPx(16));
-        emptyLayout.addView(tvMsg);
+            // Row 2: Medication Name
+            TextView tvMedName = new TextView(this);
+            tvMedName.setText("💧 " + item.getMedName());
+            tvMedName.setTextSize(17);
+            tvMedName.setTypeface(Typeface.DEFAULT_BOLD);
+            tvMedName.setTextColor(getPrimaryEyeColor());
+            tvMedName.setPadding(0, dpToPx(6), 0, dpToPx(2));
+            card.addView(tvMedName);
 
-        Button btnAdd = new Button(this);
-        btnAdd.setText("+ ADD MEDICATION");
-        btnAdd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        btnAdd.setTypeface(Typeface.DEFAULT_BOLD);
-        btnAdd.setTextColor(Color.WHITE);
-        btnAdd.setBackground(createPillDrawable(getActiveEyePrimaryColor(), dpToPx(10)));
-        btnAdd.setPadding(dpToPx(24), dpToPx(12), dpToPx(24), dpToPx(12));
-        btnAdd.setOnClickListener(v -> showAddMedicationDialog());
-        emptyLayout.addView(btnAdd);
+            // Row 3: Phase Info / Dose Count
+            TextView tvSub = new TextView(this);
+            tvSub.setText("Dose " + (item.getDoseIndex() + 1) + " of " + item.getTotalDosesToday() + " • " + item.getPhaseInfo());
+            tvSub.setTextSize(13);
+            tvSub.setTextColor(textSecondary);
+            card.addView(tvSub);
 
-        contentContainer.addView(emptyLayout);
-    }
+            // Row 4: Stagger badge if applicable
+            if (item.getStaggerOffsetMinutes() > 0) {
+                TextView tvStagger = new TextView(this);
+                tvStagger.setText("⏳ +" + item.getStaggerOffsetMinutes() + "m Staggered to prevent washout");
+                tvStagger.setTextSize(12);
+                tvStagger.setTypeface(Typeface.DEFAULT_BOLD);
+                tvStagger.setTextColor(Color.parseColor("#D97706"));
+                tvStagger.setPadding(0, dpToPx(4), 0, 0);
+                card.addView(tvStagger);
+            }
 
-    private View createScheduleCard(DailyReminderItem item, String yyyyMmDd) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dpToPx(16), dpToPx(16), dpToPx(16), dpToPx(16));
-        card.setBackground(createCardDrawable(getCardBgColor(), getCardBorderColor(), dpToPx(14)));
-        LinearLayout.LayoutParams lpCard = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpCard.setMargins(0, 0, 0, dpToPx(14));
-        card.setLayoutParams(lpCard);
+            // Row 5: Action Button (MARK AS TAKEN / UNDO)
+            Button btnAction = new Button(this);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(52));
+            blp.setMargins(0, dpToPx(12), 0, 0);
+            btnAction.setLayoutParams(blp);
+            btnAction.setTextSize(15);
+            btnAction.setTypeface(Typeface.DEFAULT_BOLD);
 
-        LinearLayout topRow = new LinearLayout(this);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setGravity(Gravity.CENTER_VERTICAL);
+            if (item.isTaken()) {
+                styleRoundedButton(btnAction, isDark ? Color.parseColor("#374151") : Color.parseColor("#E5E7EB"), textSecondary);
+                btnAction.setText("✓ DOSE COMPLETED (Tap to undo)");
+            } else {
+                styleRoundedButton(btnAction, Color.parseColor("#16A34A"), Color.WHITE);
+                btnAction.setText("✓ MARK AS TAKEN");
+            }
 
-        TextView tvTime = new TextView(this);
-        tvTime.setText(DateUtils.formatDisplayTime(item.getEffectiveScheduledTime()));
-        tvTime.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        tvTime.setTypeface(Typeface.DEFAULT_BOLD);
-        tvTime.setTextColor(getPrimaryTextColor());
-        topRow.addView(tvTime);
-
-        View spacer = new View(this);
-        topRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1.0f));
-
-        TextView tvBadge = new TextView(this);
-        tvBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        tvBadge.setTypeface(Typeface.DEFAULT_BOLD);
-        tvBadge.setPadding(dpToPx(10), dpToPx(4), dpToPx(10), dpToPx(4));
-
-        if (item.isTaken()) {
-            tvBadge.setText("✓ TAKEN (" + item.getTakenTime() + ")");
-            tvBadge.setTextColor(Color.WHITE);
-            tvBadge.setBackground(createPillDrawable(COLOR_STATUS_TAKEN_BG, dpToPx(6)));
-        } else if (item.isMissed()) {
-            tvBadge.setText("! MISSED");
-            tvBadge.setTextColor(Color.WHITE);
-            tvBadge.setBackground(createPillDrawable(COLOR_STATUS_MISSED_BG, dpToPx(6)));
-        } else {
-            tvBadge.setText("UPCOMING");
-            tvBadge.setTextColor(Color.WHITE);
-            tvBadge.setBackground(createPillDrawable(COLOR_STATUS_UPCOMING_BG, dpToPx(6)));
-        }
-        topRow.addView(tvBadge);
-        card.addView(topRow);
-
-        if (item.getStaggerOffsetMinutes() > 0) {
-            TextView tvStagger = new TextView(this);
-            tvStagger.setText("⏳ +" + item.getStaggerOffsetMinutes() + "m Staggered to prevent washout");
-            tvStagger.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            tvStagger.setTextColor(COLOR_STATUS_MISSED_BG);
-            tvStagger.setPadding(0, dpToPx(2), 0, dpToPx(2));
-            card.addView(tvStagger);
-        }
-
-        TextView tvName = new TextView(this);
-        tvName.setText(item.getMedName());
-        tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        tvName.setTypeface(Typeface.DEFAULT_BOLD);
-        tvName.setTextColor(getActiveEyePrimaryColor());
-        tvName.setPadding(0, dpToPx(6), 0, dpToPx(2));
-        card.addView(tvName);
-
-        TextView tvPhaseInfo = new TextView(this);
-        tvPhaseInfo.setText(item.getPhaseName() + " • Dose " + (item.getDoseIndex() + 1));
-        tvPhaseInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tvPhaseInfo.setTextColor(getSecondaryTextColor());
-        tvPhaseInfo.setPadding(0, 0, 0, dpToPx(12));
-        card.addView(tvPhaseInfo);
-
-        if (!item.isTaken()) {
-            Button btnTake = new Button(this);
-            btnTake.setText("✓ MARK AS TAKEN");
-            btnTake.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            btnTake.setTypeface(Typeface.DEFAULT_BOLD);
-            btnTake.setTextColor(Color.WHITE);
-            btnTake.setBackground(createPillDrawable(getActiveEyePrimaryColor(), dpToPx(10)));
-            btnTake.setPadding(0, dpToPx(14), 0, dpToPx(14));
-            LinearLayout.LayoutParams lpBtn = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(52));
-            btnTake.setLayoutParams(lpBtn);
-            btnTake.setOnClickListener(v -> {
-                String nowTime = DateUtils.getCurrentHhMm();
-                dbHelper.markDoseTaken(item.getMedId(), item.getDoseIndex(), yyyyMmDd, nowTime);
-                AlarmScheduler.scheduleAll(this);
-                refreshCurrentView();
-                Toast.makeText(this, "Dose marked as taken at " + nowTime, Toast.LENGTH_SHORT).show();
+            btnAction.setOnClickListener(v -> {
+                String todayStr = DateUtils.getTodayDateString();
+                DatabaseHelper.getInstance(this).setDoseTaken(todayStr, item.getMedId(), item.getDoseIndex(), item.getScheduledTime(), !item.isTaken());
+                AlarmScheduler.rescheduleAll(this);
+                refreshUI();
             });
-            card.addView(btnTake);
-        } else {
-            TextView tvUndo = new TextView(this);
-            tvUndo.setText("Tap to undo taken status");
-            tvUndo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            tvUndo.setTextColor(getSecondaryTextColor());
-            tvUndo.setGravity(Gravity.CENTER);
-            tvUndo.setPadding(0, dpToPx(8), 0, 0);
-            tvUndo.setOnClickListener(v -> {
-                dbHelper.markDoseUntaken(item.getMedId(), item.getDoseIndex(), yyyyMmDd);
-                AlarmScheduler.scheduleAll(this);
-                refreshCurrentView();
-            });
-            card.addView(tvUndo);
-        }
 
-        return card;
+            card.addView(btnAction);
+            contentContainer.addView(card);
+        }
     }
 
-    // ---------------------------------------------------------------------------
-    // 2. MEDICATION DASHBOARD VIEW
-    // ---------------------------------------------------------------------------
+    // ==========================================
+    // DASHBOARD VIEW
+    // ==========================================
     private void renderDashboardView() {
-        Button btnAdd = new Button(this);
-        btnAdd.setText("+ ADD NEW MEDICATION (" + selectedEye + " EYE)");
-        btnAdd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        btnAdd.setTypeface(Typeface.DEFAULT_BOLD);
-        btnAdd.setTextColor(Color.WHITE);
-        btnAdd.setBackground(createPillDrawable(getActiveEyePrimaryColor(), dpToPx(10)));
-        btnAdd.setPadding(0, dpToPx(14), 0, dpToPx(14));
-        LinearLayout.LayoutParams lpAdd = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(52));
-        lpAdd.setMargins(0, 0, 0, dpToPx(16));
-        btnAdd.setLayoutParams(lpAdd);
-        btnAdd.setOnClickListener(v -> showAddMedicationDialog());
-        contentContainer.addView(btnAdd);
+        boolean isDark = isDarkMode();
+        int cardBg = isDark ? Color.parseColor("#1E1E1E") : Color.WHITE;
+        int textPrimary = isDark ? Color.WHITE : Color.parseColor("#111827");
+        int textSecondary = isDark ? Color.parseColor("#9CA3AF") : Color.parseColor("#6B7280");
 
-        List<Medication> meds = dbHelper.getMedicationsForEye(selectedEye);
+        // Top Action Bar: Add Medication + Stagger Delay Settings
+        LinearLayout topControls = new LinearLayout(this);
+        topControls.setOrientation(LinearLayout.HORIZONTAL);
+        topControls.setPadding(0, 0, 0, dpToPx(12));
+
+        Button btnAdd = new Button(this);
+        btnAdd.setText("+ Add Eye Drop");
+        btnAdd.setTypeface(Typeface.DEFAULT_BOLD);
+        styleRoundedButton(btnAdd, getPrimaryEyeColor(), Color.WHITE);
+        LinearLayout.LayoutParams ap1 = new LinearLayout.LayoutParams(0, dpToPx(50), 1.0f);
+        ap1.setMargins(0, 0, dpToPx(6), 0);
+        btnAdd.setLayoutParams(ap1);
+        btnAdd.setOnClickListener(v -> showAddEditMedicationDialog(null));
+
+        Button btnStagger = new Button(this);
+        int currentDelay = DatabaseHelper.getInstance(this).getStaggerDelayMinutes();
+        btnStagger.setText("⏳ Delay: " + currentDelay + "m");
+        btnStagger.setTypeface(Typeface.DEFAULT_BOLD);
+        styleRoundedButton(btnStagger, isDark ? Color.parseColor("#2C2C2C") : Color.parseColor("#E0E0E0"), textPrimary);
+        LinearLayout.LayoutParams ap2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpToPx(50));
+        btnStagger.setLayoutParams(ap2);
+        btnStagger.setOnClickListener(v -> showStaggerDelayDialog());
+
+        topControls.addView(btnAdd);
+        topControls.addView(btnStagger);
+        contentContainer.addView(topControls);
+
+        List<Medication> meds = DatabaseHelper.getInstance(this).getMedicationsByEye(currentEye);
         if (meds.isEmpty()) {
-            TextView tvEmpty = new TextView(this);
-            tvEmpty.setText("No medications added for " + selectedEye + " EYE yet.\nTap the button above to add one.");
-            tvEmpty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            tvEmpty.setTextColor(getSecondaryTextColor());
-            tvEmpty.setGravity(Gravity.CENTER);
-            tvEmpty.setPadding(dpToPx(24), dpToPx(32), dpToPx(24), dpToPx(32));
-            contentContainer.addView(tvEmpty);
+            TextView emptyTv = new TextView(this);
+            emptyTv.setText("No medications added for " + ("LEFT".equals(currentEye) ? "Left Eye" : "Right Eye") + " yet.\n\nTap '+ Add Eye Drop' to configure your prescription.");
+            emptyTv.setTextSize(15);
+            emptyTv.setGravity(Gravity.CENTER);
+            emptyTv.setTextColor(textSecondary);
+            emptyTv.setPadding(dpToPx(24), dpToPx(48), dpToPx(24), dpToPx(24));
+            contentContainer.addView(emptyTv);
             return;
         }
 
         for (Medication med : meds) {
-            contentContainer.addView(createDashboardCard(med));
-        }
-    }
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dpToPx(16), dpToPx(16), dpToPx(16), dpToPx(16));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, 0, dpToPx(12));
+            card.setLayoutParams(lp);
 
-    private View createDashboardCard(Medication med) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dpToPx(16), dpToPx(16), dpToPx(16), dpToPx(16));
-        card.setBackground(createCardDrawable(getCardBgColor(), getCardBorderColor(), dpToPx(14)));
-        LinearLayout.LayoutParams lpCard = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpCard.setMargins(0, 0, 0, dpToPx(14));
-        card.setLayoutParams(lpCard);
+            GradientDrawable gd = new GradientDrawable();
+            gd.setColor(cardBg);
+            gd.setCornerRadius(dpToPx(14));
+            if (!isDark) gd.setStroke(dpToPx(1), Color.parseColor("#E5E7EB"));
+            card.setBackground(gd);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
+            // Title + Type
+            TextView tvName = new TextView(this);
+            tvName.setText("💧 " + med.getName());
+            tvName.setTextSize(18);
+            tvName.setTypeface(Typeface.DEFAULT_BOLD);
+            tvName.setTextColor(getPrimaryEyeColor());
+            card.addView(tvName);
 
-        TextView tvName = new TextView(this);
-        tvName.setText(med.getName());
-        tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        tvName.setTypeface(Typeface.DEFAULT_BOLD);
-        tvName.setTextColor(getActiveEyePrimaryColor());
-        header.addView(tvName);
+            TextView tvType = new TextView(this);
+            tvType.setText(med.isTapering() ? "Regimen: Gradual Tapering" : "Regimen: Standard Fixed (" + med.getFixedFrequency() + " drops/day)");
+            tvType.setTextSize(14);
+            tvType.setTextColor(textPrimary);
+            tvType.setPadding(0, dpToPx(4), 0, 0);
+            card.addView(tvType);
 
-        View sp = new View(this);
-        header.addView(sp, new LinearLayout.LayoutParams(0, 1, 1.0f));
+            TextView tvStart = new TextView(this);
+            tvStart.setText("Started: " + med.getStartDate() + (med.getDurationDays() > 0 ? " • Duration: " + med.getDurationDays() + " days" : ""));
+            tvStart.setTextSize(13);
+            tvStart.setTextColor(textSecondary);
+            tvStart.setPadding(0, dpToPx(2), 0, dpToPx(8));
+            card.addView(tvStart);
 
-        TextView tvType = new TextView(this);
-        tvType.setText(med.isTapering() ? "GRADUAL TAPERING" : "STANDARD FIXED");
-        tvType.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        tvType.setTypeface(Typeface.DEFAULT_BOLD);
-        tvType.setTextColor(getSecondaryTextColor());
-        tvType.setPadding(dpToPx(8), dpToPx(3), dpToPx(8), dpToPx(3));
-        tvType.setBackground(createPillDrawable(getCardBorderColor(), dpToPx(4)));
-        header.addView(tvType);
-
-        card.addView(header);
-
-        TextView tvStart = new TextView(this);
-        tvStart.setText("Started: " + med.getStartDate());
-        tvStart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tvStart.setTextColor(getSecondaryTextColor());
-        tvStart.setPadding(0, dpToPx(4), 0, dpToPx(8));
-        card.addView(tvStart);
-
-        List<MedPhase> phases = dbHelper.getPhasesForMedication(med.getId());
-        for (int i = 0; i < phases.size(); i++) {
-            MedPhase ph = phases.get(i);
-            LinearLayout phRow = new LinearLayout(this);
-            phRow.setOrientation(LinearLayout.VERTICAL);
-            phRow.setPadding(dpToPx(10), dpToPx(8), dpToPx(10), dpToPx(8));
-            phRow.setBackground(createCardDrawable(getSurfaceColor(), getCardBorderColor(), dpToPx(8)));
-            LinearLayout.LayoutParams lpPh = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lpPh.setMargins(0, 0, 0, dpToPx(6));
-            phRow.setLayoutParams(lpPh);
-
-            TextView tvPhTitle = new TextView(this);
-            String title = med.isTapering()
-                    ? ("Phase " + (i + 1) + ": " + ph.getDropsPerDay() + " drops/day for " + ph.getDurationDays() + " days")
-                    : (ph.getDropsPerDay() + " drops/day for " + ph.getDurationDays() + " days");
-            tvPhTitle.setText(title);
-            tvPhTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            tvPhTitle.setTypeface(Typeface.DEFAULT_BOLD);
-            tvPhTitle.setTextColor(getPrimaryTextColor());
-            phRow.addView(tvPhTitle);
-
-            HorizontalScrollView timeScroll = new HorizontalScrollView(this);
-            LinearLayout timeContainer = new LinearLayout(this);
-            timeContainer.setOrientation(LinearLayout.HORIZONTAL);
-            timeContainer.setPadding(0, dpToPx(4), 0, 0);
-
-            for (String t : ph.getScheduledTimesList()) {
-                TextView chip = new TextView(this);
-                chip.setText(DateUtils.formatDisplayTime(t));
-                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-                chip.setTextColor(getPrimaryTextColor());
-                chip.setBackground(createPillDrawable(getCardBgColor(), dpToPx(4)));
-                chip.setPadding(dpToPx(8), dpToPx(4), dpToPx(8), dpToPx(4));
-                LinearLayout.LayoutParams lpChip = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lpChip.setMarginEnd(dpToPx(6));
-                chip.setLayoutParams(lpChip);
-                timeContainer.addView(chip);
-            }
-            timeScroll.addView(timeContainer);
-            phRow.addView(timeScroll);
-
-            card.addView(phRow);
-        }
-
-        LinearLayout actionRow = new LinearLayout(this);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionRow.setPadding(0, dpToPx(8), 0, 0);
-
-        Button btnEdit = new Button(this);
-        btnEdit.setText("⏰ EDIT TIMINGS");
-        btnEdit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        btnEdit.setTypeface(Typeface.DEFAULT_BOLD);
-        btnEdit.setTextColor(getActiveEyePrimaryColor());
-        btnEdit.setBackground(createCardDrawable(getCardBgColor(), getActiveEyePrimaryColor(), dpToPx(8)));
-        LinearLayout.LayoutParams lpEdit = new LinearLayout.LayoutParams(0, dpToPx(44), 1.0f);
-        lpEdit.setMarginEnd(dpToPx(8));
-        btnEdit.setLayoutParams(lpEdit);
-        btnEdit.setOnClickListener(v -> showEditTimingsDialog(med, phases));
-        actionRow.addView(btnEdit);
-
-        Button btnDelete = new Button(this);
-        btnDelete.setText("🗑 DELETE");
-        btnDelete.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        btnDelete.setTypeface(Typeface.DEFAULT_BOLD);
-        btnDelete.setTextColor(Color.parseColor("#EF4444"));
-        btnDelete.setBackground(createCardDrawable(getCardBgColor(), Color.parseColor("#EF4444"), dpToPx(8)));
-        LinearLayout.LayoutParams lpDel = new LinearLayout.LayoutParams(0, dpToPx(44), 1.0f);
-        btnDelete.setLayoutParams(lpDel);
-        btnDelete.setOnClickListener(v -> confirmDeleteMedication(med));
-        actionRow.addView(btnDelete);
-
-        card.addView(actionRow);
-        return card;
-    }
-
-    // ---------------------------------------------------------------------------
-    // 3. ADD MEDICATION DIALOG
-    // ---------------------------------------------------------------------------
-    private void showAddMedicationDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Add Medication (" + selectedEye + " Eye)");
-
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dpToPx(20), dpToPx(12), dpToPx(20), dpToPx(12));
-        scroll.addView(form);
-
-        TextView tvNameLabel = new TextView(this);
-        tvNameLabel.setText("Medication Name:");
-        tvNameLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        tvNameLabel.setTextColor(getPrimaryTextColor());
-        form.addView(tvNameLabel);
-
-        EditText etName = new EditText(this);
-        etName.setHint("e.g. Prednisolone / Moxifloxacin");
-        form.addView(etName);
-
-        HorizontalScrollView chipScroll = new HorizontalScrollView(this);
-        LinearLayout chipContainer = new LinearLayout(this);
-        chipContainer.setOrientation(LinearLayout.HORIZONTAL);
-        chipContainer.setPadding(0, dpToPx(4), 0, dpToPx(12));
-
-        String[] quickMeds = {"Prednisolone", "Moxifloxacin", "Nevanac", "Ketorolac", "Timolol", "Lubricant"};
-        for (String qm : quickMeds) {
-            Button chip = new Button(this);
-            chip.setText(qm);
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            chip.setTextColor(getPrimaryTextColor());
-            chip.setBackground(createPillDrawable(getCardBorderColor(), dpToPx(12)));
-            chip.setPadding(dpToPx(10), dpToPx(4), dpToPx(10), dpToPx(4));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dpToPx(34));
-            lp.setMarginEnd(dpToPx(6));
-            chip.setLayoutParams(lp);
-            chip.setOnClickListener(v -> etName.setText(qm));
-            chipContainer.addView(chip);
-        }
-        chipScroll.addView(chipContainer);
-        form.addView(chipScroll);
-
-        TextView tvTypeLabel = new TextView(this);
-        tvTypeLabel.setText("Schedule Pattern:");
-        tvTypeLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        tvTypeLabel.setTextColor(getPrimaryTextColor());
-        form.addView(tvTypeLabel);
-
-        RadioGroup rgType = new RadioGroup(this);
-        rgType.setOrientation(RadioGroup.VERTICAL);
-
-        RadioButton rbFixed = new RadioButton(this);
-        rbFixed.setId(View.generateViewId());
-        rbFixed.setText("Standard Fixed Schedule (Same frequency every day)");
-        rbFixed.setTextColor(getPrimaryTextColor());
-        rgType.addView(rbFixed);
-
-        RadioButton rbTapering = new RadioButton(this);
-        rbTapering.setId(View.generateViewId());
-        rbTapering.setText("Gradual Tapering (e.g. 4x -> 3x -> 2x -> 1x)");
-        rbTapering.setTextColor(getPrimaryTextColor());
-        rgType.addView(rbTapering);
-
-        rbFixed.setChecked(true);
-        form.addView(rgType);
-
-        LinearLayout dynamicParams = new LinearLayout(this);
-        dynamicParams.setOrientation(LinearLayout.VERTICAL);
-        dynamicParams.setPadding(0, dpToPx(12), 0, 0);
-        form.addView(dynamicParams);
-
-        Runnable rebuildParams = () -> {
-            dynamicParams.removeAllViews();
-            if (rbFixed.isChecked()) {
-                buildFixedScheduleForm(dynamicParams);
+            // Timing breakdown
+            if (!med.isTapering()) {
+                TextView tvTimes = new TextView(this);
+                StringBuilder sb = new StringBuilder("Dose Times: ");
+                List<String> times = med.getFixedDoseTimesList();
+                for (int i = 0; i < times.size(); i++) {
+                    sb.append(DateUtils.format12Hour(times.get(i)));
+                    if (i < times.size() - 1) sb.append("  ➔  ");
+                }
+                tvTimes.setText(sb.toString());
+                tvTimes.setTextSize(13);
+                tvTimes.setTypeface(Typeface.DEFAULT_BOLD);
+                tvTimes.setTextColor(textPrimary);
+                card.addView(tvTimes);
             } else {
-                buildTaperingScheduleForm(dynamicParams);
-            }
-        };
+                LinearLayout phasesBox = new LinearLayout(this);
+                phasesBox.setOrientation(LinearLayout.VERTICAL);
+                phasesBox.setPadding(dpToPx(8), dpToPx(6), dpToPx(8), dpToPx(6));
+                GradientDrawable pbg = new GradientDrawable();
+                pbg.setColor(isDark ? Color.parseColor("#2A2A2A") : Color.parseColor("#F3F4F6"));
+                pbg.setCornerRadius(dpToPx(8));
+                phasesBox.setBackground(pbg);
 
-        rgType.setOnCheckedChangeListener((group, checkedId) -> rebuildParams.run());
-        rebuildParams.run();
-
-        builder.setView(scroll);
-        builder.setPositiveButton("SAVE MEDICATION", null);
-        builder.setNegativeButton("CANCEL", null);
-
-        AlertDialog dialog = builder.create();
-        dialog.show();
-
-        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String name = etName.getText().toString().trim();
-            if (name.isEmpty()) {
-                etName.setError("Medication name is required");
-                return;
-            }
-
-            boolean isTaper = rbTapering.isChecked();
-            List<MedPhase> phasesToSave = new ArrayList<>();
-
-            if (!isTaper) {
-                EditText etDays = dynamicParams.findViewWithTag("fixed_days");
-                EditText etDrops = dynamicParams.findViewWithTag("fixed_drops");
-                int days = parseIntOrDefault(etDays != null ? etDays.getText().toString() : "21", 21);
-                int drops = parseIntOrDefault(etDrops != null ? etDrops.getText().toString() : "4", 4);
-
-                List<String> times = new ArrayList<>();
-                LinearLayout timeBox = dynamicParams.findViewWithTag("fixed_time_box");
-                if (timeBox != null) {
-                    for (int i = 0; i < timeBox.getChildCount(); i++) {
-                        View child = timeBox.getChildAt(i);
-                        if (child instanceof Button) {
-                            times.add((String) child.getTag());
-                        }
-                    }
+                List<MedPhase> phases = med.getPhases();
+                for (int i = 0; i < phases.size(); i++) {
+                    MedPhase p = phases.get(i);
+                    TextView tvPhase = new TextView(this);
+                    tvPhase.setText("Phase " + (i + 1) + ": " + p.getDropsPerDay() + "x daily (" + p.getDurationDays() + " days)");
+                    tvPhase.setTextSize(12);
+                    tvPhase.setTypeface(Typeface.DEFAULT_BOLD);
+                    tvPhase.setTextColor(textPrimary);
+                    phasesBox.addView(tvPhase);
                 }
-                if (times.isEmpty()) times = DateUtils.generateEvenlySpacedTimes(drops, "08:00");
-
-                phasesToSave.add(new MedPhase(0, 0, 0, days, drops, times));
-            } else {
-                LinearLayout taperList = dynamicParams.findViewWithTag("taper_phase_list");
-                if (taperList != null) {
-                    for (int i = 0; i < taperList.getChildCount(); i++) {
-                        View pView = taperList.getChildAt(i);
-                        EditText etPdays = pView.findViewWithTag("p_days_" + i);
-                        EditText etPdrops = pView.findViewWithTag("p_drops_" + i);
-                        int pDays = parseIntOrDefault(etPdays != null ? etPdays.getText().toString() : "7", 7);
-                        int pDrops = parseIntOrDefault(etPdrops != null ? etPdrops.getText().toString() : "4", 4);
-
-                        List<String> times = new ArrayList<>();
-                        LinearLayout pTimeBox = pView.findViewWithTag("p_time_box_" + i);
-                        if (pTimeBox != null) {
-                            for (int k = 0; k < pTimeBox.getChildCount(); k++) {
-                                View child = pTimeBox.getChildAt(k);
-                                if (child instanceof Button) times.add((String) child.getTag());
-                            }
-                        }
-                        if (times.isEmpty()) times = DateUtils.generateEvenlySpacedTimes(pDrops, "08:00");
-                        phasesToSave.add(new MedPhase(0, 0, i, pDays, pDrops, times));
-                    }
-                }
+                card.addView(phasesBox);
             }
 
-            Medication med = new Medication(name, selectedEye, isTaper, DateUtils.getCurrentDateYyyyMmDd(), true, "");
-            dbHelper.addMedication(med, phasesToSave);
-            AlarmScheduler.scheduleAll(this);
+            // Action Buttons: Edit, Delete
+            LinearLayout actions = new LinearLayout(this);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setPadding(0, dpToPx(12), 0, 0);
 
-            dialog.dismiss();
-            refreshCurrentView();
-            Toast.makeText(this, name + " added successfully!", Toast.LENGTH_SHORT).show();
-        });
-    }
+            Button btnEdit = new Button(this);
+            btnEdit.setText("Edit");
+            styleRoundedButton(btnEdit, isDark ? Color.parseColor("#374151") : Color.parseColor("#E5E7EB"), textPrimary);
+            LinearLayout.LayoutParams pEdit = new LinearLayout.LayoutParams(0, dpToPx(44), 1.0f);
+            pEdit.setMargins(0, 0, dpToPx(4), 0);
+            btnEdit.setLayoutParams(pEdit);
+            btnEdit.setOnClickListener(v -> showAddEditMedicationDialog(med));
 
-    private void buildFixedScheduleForm(LinearLayout container) {
-        TextView tvDays = new TextView(this);
-        tvDays.setText("Duration (Days):");
-        container.addView(tvDays);
+            Button btnDelete = new Button(this);
+            btnDelete.setText("Delete");
+            styleRoundedButton(btnDelete, Color.parseColor("#EF4444"), Color.WHITE);
+            LinearLayout.LayoutParams pDel = new LinearLayout.LayoutParams(0, dpToPx(44), 1.0f);
+            pDel.setMargins(dpToPx(4), 0, 0, 0);
+            btnDelete.setLayoutParams(pDel);
+            btnDelete.setOnClickListener(v -> confirmDeleteMedication(med));
 
-        EditText etDays = new EditText(this);
-        etDays.setText("21");
-        etDays.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etDays.setTag("fixed_days");
-        container.addView(etDays);
+            actions.addView(btnEdit);
+            actions.addView(btnDelete);
+            card.addView(actions);
 
-        TextView tvDrops = new TextView(this);
-        tvDrops.setText("Drops Per Day (1x to 6x):");
-        tvDrops.setPadding(0, dpToPx(8), 0, 0);
-        container.addView(tvDrops);
-
-        EditText etDrops = new EditText(this);
-        etDrops.setText("4");
-        etDrops.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etDrops.setTag("fixed_drops");
-        container.addView(etDrops);
-
-        TextView tvTimingHeader = new TextView(this);
-        tvTimingHeader.setText("Dose Timings (Tap clock blocks to adjust):");
-        tvTimingHeader.setTypeface(Typeface.DEFAULT_BOLD);
-        tvTimingHeader.setPadding(0, dpToPx(12), 0, dpToPx(4));
-        container.addView(tvTimingHeader);
-
-        LinearLayout timeBox = new LinearLayout(this);
-        timeBox.setOrientation(LinearLayout.VERTICAL);
-        timeBox.setTag("fixed_time_box");
-        container.addView(timeBox);
-
-        Runnable refreshTimeBlocks = () -> {
-            timeBox.removeAllViews();
-            int count = parseIntOrDefault(etDrops.getText().toString(), 4);
-            count = Math.max(1, Math.min(6, count));
-            List<String> defaultTimes = DateUtils.generateEvenlySpacedTimes(count, "08:00");
-
-            for (int i = 0; i < defaultTimes.size(); i++) {
-                final int doseIdx = i;
-                String t = defaultTimes.get(i);
-
-                Button btnClock = new Button(this);
-                btnClock.setText("Dose " + (doseIdx + 1) + ":  " + DateUtils.formatDisplayTime(t));
-                btnClock.setTag(t);
-                btnClock.setBackground(createCardDrawable(getSurfaceColor(), getCardBorderColor(), dpToPx(8)));
-                btnClock.setPadding(dpToPx(12), dpToPx(8), dpToPx(12), dpToPx(8));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(44));
-                lp.setMargins(0, 0, 0, dpToPx(6));
-                btnClock.setLayoutParams(lp);
-
-                btnClock.setOnClickListener(v -> {
-                    String current = (String) btnClock.getTag();
-                    int curH = 8, curM = 0;
-                    try {
-                        String[] parts = current.split(":");
-                        curH = Integer.parseInt(parts[0]);
-                        curM = Integer.parseInt(parts[1]);
-                    } catch (Exception ignored) {}
-
-                    new TimePickerDialog(this, (view, hourOfDay, minute) -> {
-                        String formatted = String.format(Locale.US, "%02d:%02d", hourOfDay, minute);
-                        btnClock.setTag(formatted);
-                        btnClock.setText("Dose " + (doseIdx + 1) + ":  " + DateUtils.formatDisplayTime(formatted));
-                    }, curH, curM, false).show();
-                });
-
-                timeBox.addView(btnClock);
-            }
-        };
-
-        etDrops.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus) refreshTimeBlocks.run();
-        });
-        refreshTimeBlocks.run();
-    }
-
-    private void buildTaperingScheduleForm(LinearLayout container) {
-        TextView tvDesc = new TextView(this);
-        tvDesc.setText("Configure each tapering step (e.g. 4 drops -> 3 drops -> 2 drops -> 1 drop):");
-        tvDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tvDesc.setTextColor(getSecondaryTextColor());
-        tvDesc.setPadding(0, 0, 0, dpToPx(8));
-        container.addView(tvDesc);
-
-        LinearLayout phaseList = new LinearLayout(this);
-        phaseList.setOrientation(LinearLayout.VERTICAL);
-        phaseList.setTag("taper_phase_list");
-        container.addView(phaseList);
-
-        int[] defaultDrops = {4, 3, 2, 1};
-        for (int i = 0; i < defaultDrops.length; i++) {
-            phaseList.addView(createTaperPhaseView(i, 7, defaultDrops[i]));
+            contentContainer.addView(card);
         }
-    }
-
-    private View createTaperPhaseView(int phaseIndex, int defaultDays, int defaultDrops) {
-        LinearLayout pCard = new LinearLayout(this);
-        pCard.setOrientation(LinearLayout.VERTICAL);
-        pCard.setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10));
-        pCard.setBackground(createCardDrawable(getSurfaceColor(), getCardBorderColor(), dpToPx(8)));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, 0, 0, dpToPx(8));
-        pCard.setLayoutParams(lp);
-
-        TextView tvPhaseTitle = new TextView(this);
-        tvPhaseTitle.setText("Phase " + (phaseIndex + 1));
-        tvPhaseTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        tvPhaseTitle.setTextColor(getActiveEyePrimaryColor());
-        pCard.addView(tvPhaseTitle);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-
-        EditText etDays = new EditText(this);
-        etDays.setHint("Days (7)");
-        etDays.setText(String.valueOf(defaultDays));
-        etDays.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etDays.setTag("p_days_" + phaseIndex);
-        row.addView(etDays, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
-
-        EditText etDrops = new EditText(this);
-        etDrops.setHint("Drops/day (" + defaultDrops + ")");
-        etDrops.setText(String.valueOf(defaultDrops));
-        etDrops.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etDrops.setTag("p_drops_" + phaseIndex);
-        row.addView(etDrops, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
-
-        pCard.addView(row);
-
-        LinearLayout pTimeBox = new LinearLayout(this);
-        pTimeBox.setOrientation(LinearLayout.VERTICAL);
-        pTimeBox.setTag("p_time_box_" + phaseIndex);
-        pCard.addView(pTimeBox);
-
-        Runnable refreshPhTimes = () -> {
-            pTimeBox.removeAllViews();
-            int count = parseIntOrDefault(etDrops.getText().toString(), defaultDrops);
-            count = Math.max(1, Math.min(6, count));
-            List<String> defaultTimes = DateUtils.generateEvenlySpacedTimes(count, "08:00");
-
-            for (int k = 0; k < defaultTimes.size(); k++) {
-                final int doseIdx = k;
-                String t = defaultTimes.get(k);
-
-                Button btnClock = new Button(this);
-                btnClock.setText("Dose " + (doseIdx + 1) + ": " + DateUtils.formatDisplayTime(t));
-                btnClock.setTag(t);
-                btnClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-                btnClock.setBackground(createCardDrawable(getCardBgColor(), getCardBorderColor(), dpToPx(6)));
-                LinearLayout.LayoutParams lpBtn = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(38));
-                lpBtn.setMargins(0, dpToPx(2), 0, dpToPx(2));
-                btnClock.setLayoutParams(lpBtn);
-
-                btnClock.setOnClickListener(v -> {
-                    new TimePickerDialog(this, (view, hourOfDay, minute) -> {
-                        String formatted = String.format(Locale.US, "%02d:%02d", hourOfDay, minute);
-                        btnClock.setTag(formatted);
-                        btnClock.setText("Dose " + (doseIdx + 1) + ": " + DateUtils.formatDisplayTime(formatted));
-                    }, 8, 0, false).show();
-                });
-
-                pTimeBox.addView(btnClock);
-            }
-        };
-
-        etDrops.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus) refreshPhTimes.run();
-        });
-        refreshPhTimes.run();
-
-        return pCard;
-    }
-
-    // ---------------------------------------------------------------------------
-    // 4. EDIT TIMINGS DIALOG
-    // ---------------------------------------------------------------------------
-    private void showEditTimingsDialog(Medication med, List<MedPhase> phases) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Edit Timings: " + med.getName());
-
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(dpToPx(20), dpToPx(12), dpToPx(20), dpToPx(12));
-        scroll.addView(container);
-
-        List<List<Button>> allPhaseClockButtons = new ArrayList<>();
-
-        for (int p = 0; p < phases.size(); p++) {
-            MedPhase ph = phases.get(p);
-            List<Button> phaseButtons = new ArrayList<>();
-
-            TextView tvPhaseHeader = new TextView(this);
-            tvPhaseHeader.setText(med.isTapering()
-                    ? ("Phase " + (p + 1) + " (" + ph.getDropsPerDay() + " drops/day)")
-                    : "Scheduled Dose Times:");
-            tvPhaseHeader.setTypeface(Typeface.DEFAULT_BOLD);
-            tvPhaseHeader.setTextColor(getActiveEyePrimaryColor());
-            tvPhaseHeader.setPadding(0, dpToPx(8), 0, dpToPx(4));
-            container.addView(tvPhaseHeader);
-
-            List<String> currentTimes = ph.getScheduledTimesList();
-            for (int d = 0; d < currentTimes.size(); d++) {
-                final int doseIdx = d;
-                String timeStr = currentTimes.get(d);
-
-                Button btnClock = new Button(this);
-                btnClock.setText("Dose " + (doseIdx + 1) + ":  " + DateUtils.formatDisplayTime(timeStr));
-                btnClock.setTag(timeStr);
-                btnClock.setBackground(createCardDrawable(getSurfaceColor(), getCardBorderColor(), dpToPx(8)));
-                btnClock.setPadding(dpToPx(12), dpToPx(8), dpToPx(12), dpToPx(8));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(44));
-                lp.setMargins(0, 0, 0, dpToPx(6));
-                btnClock.setLayoutParams(lp);
-
-                btnClock.setOnClickListener(v -> {
-                    String cur = (String) btnClock.getTag();
-                    int curH = 8, curM = 0;
-                    try {
-                        String[] parts = cur.split(":");
-                        curH = Integer.parseInt(parts[0]);
-                        curM = Integer.parseInt(parts[1]);
-                    } catch (Exception ignored) {}
-
-                    new TimePickerDialog(this, (view, hourOfDay, minute) -> {
-                        String formatted = String.format(Locale.US, "%02d:%02d", hourOfDay, minute);
-                        btnClock.setTag(formatted);
-                        btnClock.setText("Dose " + (doseIdx + 1) + ":  " + DateUtils.formatDisplayTime(formatted));
-                    }, curH, curM, false).show();
-                });
-
-                phaseButtons.add(btnClock);
-                container.addView(btnClock);
-            }
-            allPhaseClockButtons.add(phaseButtons);
-        }
-
-        builder.setView(scroll);
-        builder.setPositiveButton("SAVE CHANGES", (dialog, which) -> {
-            for (int p = 0; p < phases.size(); p++) {
-                List<Button> buttons = allPhaseClockButtons.get(p);
-                List<String> newTimes = new ArrayList<>();
-                for (Button b : buttons) newTimes.add((String) b.getTag());
-                phases.get(p).setScheduledTimes(newTimes);
-            }
-
-            dbHelper.updatePhases(med.getId(), phases);
-            AlarmScheduler.scheduleAll(this);
-            refreshCurrentView();
-            Toast.makeText(this, "Timings updated successfully!", Toast.LENGTH_SHORT).show();
-        });
-        builder.setNegativeButton("CANCEL", null);
-        builder.show();
-    }
-
-    // ---------------------------------------------------------------------------
-    // 5. ANTI-WASHOUT STAGGER CONFIGURATION DIALOG
-    // ---------------------------------------------------------------------------
-    private void showStaggerDelayDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Anti-Washout Delay");
-
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(dpToPx(20), dpToPx(12), dpToPx(20), dpToPx(12));
-
-        TextView tvInfo = new TextView(this);
-        tvInfo.setText("When multiple drops are scheduled at the same time on the same eye, the app automatically staggers them to prevent medication washout.");
-        tvInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        tvInfo.setTextColor(getSecondaryTextColor());
-        tvInfo.setPadding(0, 0, 0, dpToPx(12));
-        layout.addView(tvInfo);
-
-        RadioGroup rg = new RadioGroup(this);
-        int currentDelay = dbHelper.getStaggerDelayMinutes();
-
-        int[] options = {5, 10, 15};
-        for (int opt : options) {
-            RadioButton rb = new RadioButton(this);
-            rb.setText(opt + " minutes" + (opt == 5 ? " (Standard Recommendation)" : ""));
-            rb.setTag(opt);
-            rb.setTextColor(getPrimaryTextColor());
-            if (currentDelay == opt) rb.setChecked(true);
-            rg.addView(rb);
-        }
-
-        layout.addView(rg);
-        builder.setView(layout);
-
-        builder.setPositiveButton("SAVE", (dialog, which) -> {
-            int selectedId = rg.getCheckedRadioButtonId();
-            if (selectedId != -1) {
-                RadioButton selectedRb = rg.findViewById(selectedId);
-                if (selectedRb != null && selectedRb.getTag() instanceof Integer) {
-                    int newDelay = (Integer) selectedRb.getTag();
-                    dbHelper.setStaggerDelayMinutes(newDelay);
-                    AlarmScheduler.scheduleAll(this);
-                    refreshCurrentView();
-                    Toast.makeText(this, "Anti-washout delay set to " + newDelay + " minutes.", Toast.LENGTH_SHORT).show();
-                }
-            }
-        });
-        builder.setNegativeButton("CANCEL", null);
-        builder.show();
     }
 
     private void confirmDeleteMedication(Medication med) {
         new AlertDialog.Builder(this)
-                .setTitle("Delete " + med.getName() + "?")
-                .setMessage("Are you sure you want to remove this medication and its upcoming reminders?")
-                .setPositiveButton("DELETE", (dialog, which) -> {
-                    dbHelper.deleteMedication(med.getId());
-                    AlarmScheduler.scheduleAll(this);
-                    refreshCurrentView();
-                    Toast.makeText(this, med.getName() + " deleted.", Toast.LENGTH_SHORT).show();
+                .setTitle("Delete Medication")
+                .setMessage("Are you sure you want to delete '" + med.getName() + "' and its scheduled doses?")
+                .setPositiveButton("Delete", (d, w) -> {
+                    DatabaseHelper.getInstance(this).deleteMedication(med.getId());
+                    AlarmScheduler.rescheduleAll(this);
+                    refreshUI();
                 })
-                .setNegativeButton("CANCEL", null)
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 
-    private void checkBatteryOptimization() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-            if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
-                new AlertDialog.Builder(this)
-                        .setTitle("Ensure Alarms Ring Reliably")
-                        .setMessage("To ensure medical alarms ring exactly on time even when your phone is locked or asleep, please allow unrestricted battery usage for Eye Drop Recovery.")
-                        .setPositiveButton("ALLOW", (dialog, which) -> {
-                            try {
-                                Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-                                intent.setData(Uri.parse("package:" + getPackageName()));
-                                startActivity(intent);
-                            } catch (Exception e) {
-                                try {
-                                    startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-                                } catch (Exception ignored) {}
-                            }
-                        })
-                        .setNegativeButton("LATER", null)
-                        .show();
+    private void showStaggerDelayDialog() {
+        int current = DatabaseHelper.getInstance(this).getStaggerDelayMinutes();
+        String[] options = {"5 Minutes (Recommended)", "10 Minutes", "15 Minutes"};
+        int[] values = {5, 10, 15};
+        int selectedIndex = 0;
+        if (current == 10) selectedIndex = 1;
+        if (current == 15) selectedIndex = 2;
+
+        new AlertDialog.Builder(this)
+                .setTitle("Anti-Washout Delay")
+                .setSingleChoiceItems(options, selectedIndex, (dialog, which) -> {
+                    DatabaseHelper.getInstance(this).setStaggerDelayMinutes(values[which]);
+                    AlarmScheduler.rescheduleAll(this);
+                    dialog.dismiss();
+                    refreshUI();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+        // =========================================================================
+    // REVOLUTIONIZED TIMING BUILDER DIALOG (Dosage, Interval Presets, Badges)
+    // =========================================================================
+    private void showAddEditMedicationDialog(Medication existingMed) {
+        boolean isDark = isDarkMode();
+        int primaryColor = getPrimaryEyeColor();
+        int textPrimary = isDark ? Color.WHITE : Color.parseColor("#111827");
+        int textSecondary = isDark ? Color.parseColor("#9CA3AF") : Color.parseColor("#6B7280");
+
+        ScrollView dialogScroll = new ScrollView(this);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dpToPx(20), dpToPx(16), dpToPx(20), dpToPx(16));
+        dialogScroll.addView(form);
+
+        // 1. Medication Name
+        TextView lblName = createFormLabel("Medication Name:", textPrimary);
+        form.addView(lblName);
+
+        EditText etName = new EditText(this);
+        etName.setHint("e.g., Prednisolone, Vigamox");
+        if (existingMed != null) etName.setText(existingMed.getName());
+        form.addView(etName);
+
+        // 2. Start Date
+        TextView lblDate = createFormLabel("Start Date (Recovery Day 1):", textPrimary);
+        form.addView(lblDate);
+
+        Button btnStartDate = new Button(this);
+        final String[] selectedStartDate = {existingMed != null ? existingMed.getStartDate() : DateUtils.getTodayDateString()};
+        btnStartDate.setText("📅 " + selectedStartDate[0]);
+        styleRoundedButton(btnStartDate, isDark ? Color.parseColor("#2C2C2C") : Color.parseColor("#E0E0E0"), textPrimary);
+        btnStartDate.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(48)));
+        btnStartDate.setOnClickListener(v -> {
+            Calendar cal = Calendar.getInstance();
+            new DatePickerDialog(this, (dp, y, m, d) -> {
+                selectedStartDate[0] = String.format(java.util.Locale.US, "%04d-%02d-%02d", y, m + 1, d);
+                btnStartDate.setText("📅 " + selectedStartDate[0]);
+            }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show();
+        });
+        form.addView(btnStartDate);
+
+        // 3. Regimen Type Toggle (Radio Group)
+        TextView lblType = createFormLabel("Prescription Type:", textPrimary);
+        form.addView(lblType);
+
+        RadioGroup rgType = new RadioGroup(this);
+        rgType.setOrientation(RadioGroup.HORIZONTAL);
+
+        RadioButton rbFixed = new RadioButton(this);
+        rbFixed.setId(View.generateViewId());
+        rbFixed.setText("Standard Fixed");
+        rbFixed.setTextColor(textPrimary);
+
+        RadioButton rbTaper = new RadioButton(this);
+        rbTaper.setId(View.generateViewId());
+        rbTaper.setText("Gradual Tapering");
+        rbTaper.setTextColor(textPrimary);
+
+        rgType.addView(rbFixed);
+        rgType.addView(rbTaper);
+        form.addView(rgType);
+
+        // Containers for Standard vs Tapering
+        LinearLayout fixedContainer = new LinearLayout(this);
+        fixedContainer.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout taperContainer = new LinearLayout(this);
+        taperContainer.setOrientation(LinearLayout.VERTICAL);
+
+        form.addView(fixedContainer);
+        form.addView(taperContainer);
+
+        // ---------------------------------------------------------
+        // STATE FOR STANDARD FIXED
+        // ---------------------------------------------------------
+        final int[] fixedFrequency = {existingMed != null && !existingMed.isTapering() ? existingMed.getFixedFrequency() : 4};
+        final int[] startHour = {8};
+        final int[] startMinute = {0};
+        final int[] activeInterval = {4};
+        final List<int[]> fixedDoseTimes = new ArrayList<>();
+
+        if (existingMed != null && !existingMed.isTapering()) {
+            List<String> tList = existingMed.getFixedDoseTimesList();
+            for (String t : tList) {
+                int mins = DateUtils.parseTimeToMinutes(t);
+                fixedDoseTimes.add(new int[]{mins / 60, mins % 60});
+            }
+            if (!fixedDoseTimes.isEmpty()) {
+                startHour[0] = fixedDoseTimes.get(0)[0];
+                startMinute[0] = fixedDoseTimes.get(0)[1];
+            }
+        } else {
+            // Default 4x daily @ 4h: 08:00, 12:00, 16:00, 20:00
+            recalcDoseTimes(fixedDoseTimes, startHour[0], startMinute[0], activeInterval[0], fixedFrequency[0]);
+        }
+
+        // Build Fixed Container UI
+        buildFixedTimingUI(fixedContainer, fixedFrequency, startHour, startMinute, activeInterval, fixedDoseTimes, isDark, primaryColor, textPrimary, textSecondary);
+
+        // ---------------------------------------------------------
+        // STATE FOR GRADUAL TAPERING
+        // ---------------------------------------------------------
+        final List<TaperPhaseState> taperPhasesList = new ArrayList<>();
+        if (existingMed != null && existingMed.isTapering() && existingMed.getPhases() != null && !existingMed.getPhases().isEmpty()) {
+            for (MedPhase mp : existingMed.getPhases()) {
+                TaperPhaseState ps = new TaperPhaseState();
+                ps.frequency = mp.getDropsPerDay();
+                ps.durationDays = mp.getDurationDays();
+                for (String t : mp.getDoseTimesList()) {
+                    int m = DateUtils.parseTimeToMinutes(t);
+                    ps.doseTimes.add(new int[]{m / 60, m % 60});
+                }
+                taperPhasesList.add(ps);
+            }
+        } else {
+            // Default 4 standard tapering phases: 4x (7d), 3x (7d), 2x (7d), 1x (7d)
+            int[] defaultFreqs = {4, 3, 2, 1};
+            for (int f : defaultFreqs) {
+                TaperPhaseState ps = new TaperPhaseState();
+                ps.frequency = f;
+                ps.durationDays = 7;
+                recalcDoseTimes(ps.doseTimes, 8, 0, (14 / Math.max(1, f)), f);
+                taperPhasesList.add(ps);
             }
         }
+
+        buildTaperTimingUI(taperContainer, taperPhasesList, isDark, primaryColor, textPrimary, textSecondary);
+
+        // Radio Toggle Logic
+        boolean initialTaper = existingMed != null && existingMed.isTapering();
+        if (initialTaper) {
+            rbTaper.setChecked(true);
+            taperContainer.setVisibility(View.VISIBLE);
+            fixedContainer.setVisibility(View.GONE);
+        } else {
+            rbFixed.setChecked(true);
+            fixedContainer.setVisibility(View.VISIBLE);
+            taperContainer.setVisibility(View.GONE);
+        }
+
+        rgType.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId == rbTaper.getId()) {
+                taperContainer.setVisibility(View.VISIBLE);
+                fixedContainer.setVisibility(View.GONE);
+            } else {
+                fixedContainer.setVisibility(View.VISIBLE);
+                taperContainer.setVisibility(View.GONE);
+            }
+        });
+
+        // Dialog Builder
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(existingMed != null ? "Edit Eye Drop" : "Add New Eye Drop")
+                .setView(dialogScroll)
+                .setPositiveButton("Save", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+
+        dialog.setOnShowListener(d -> {
+            Button saveBtn = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+            saveBtn.setOnClickListener(v -> {
+                String name = etName.getText().toString().trim();
+                if (name.isEmpty()) {
+                    Toast.makeText(this, "Please enter a medication name", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                boolean isTapering = rbTaper.isChecked();
+                Medication med = existingMed != null ? existingMed : new Medication();
+                med.setName(name);
+                med.setEye(currentEye);
+                med.setStartDate(selectedStartDate[0]);
+                med.setTapering(isTapering);
+
+                if (!isTapering) {
+                    med.setFixedFrequency(fixedFrequency[0]);
+                    List<String> tStrs = new ArrayList<>();
+                    for (int[] dt : fixedDoseTimes) {
+                        tStrs.add(DateUtils.format24Hour(dt[0], dt[1]));
+                    }
+                    med.setFixedDoseTimesList(tStrs);
+                    med.setDurationDays(0);
+                } else {
+                    List<MedPhase> phases = new ArrayList<>();
+                    for (int i = 0; i < taperPhasesList.size(); i++) {
+                        TaperPhaseState ps = taperPhasesList.get(i);
+                        MedPhase mp = new MedPhase();
+                        mp.setPhaseOrder(i + 1);
+                        mp.setDropsPerDay(ps.frequency);
+                        mp.setDurationDays(ps.durationDays);
+                        List<String> tStrs = new ArrayList<>();
+                        for (int[] dt : ps.doseTimes) {
+                            tStrs.add(DateUtils.format24Hour(dt[0], dt[1]));
+                        }
+                        mp.setDoseTimesList(tStrs);
+                        phases.add(mp);
+                    }
+                    med.setPhases(phases);
+                }
+
+                if (existingMed != null) {
+                    DatabaseHelper.getInstance(this).updateMedication(med);
+                } else {
+                    DatabaseHelper.getInstance(this).insertMedication(med);
+                }
+
+                AlarmScheduler.rescheduleAll(this);
+                dialog.dismiss();
+                refreshUI();
+            });
+        });
+
+        dialog.show();
     }
 
-    // ---------------------------------------------------------------------------
-    // UI Helpers
-    // ---------------------------------------------------------------------------
-    private int dpToPx(int dp) {
-        return (int) TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, dp, getResources().getDisplayMetrics());
+    private TextView createFormLabel(String text, int color) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(14);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextColor(color);
+        tv.setPadding(0, dpToPx(12), 0, dpToPx(4));
+        return tv;
     }
 
-    private int parseIntOrDefault(String text, int def) {
-        try {
-            return Integer.parseInt(text.trim());
-        } catch (Exception e) {
-            return def;
+    // Helper: Recalculate dose times evenly
+    private void recalcDoseTimes(List<int[]> targetList, int startH, int startM, int intervalHours, int count) {
+        targetList.clear();
+        for (int i = 0; i < count; i++) {
+            int totalMins = (startH * 60 + startM) + (i * intervalHours * 60);
+            int h = (totalMins / 60) % 24;
+            int m = totalMins % 60;
+            targetList.add(new int[]{h, m});
         }
     }
 
-    private GradientDrawable createPillDrawable(int color, int radiusPx) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setShape(GradientDrawable.RECTANGLE);
-        gd.setColor(color);
-        gd.setCornerRadius(radiusPx);
-        return gd;
+    // =========================================================================
+    // FIXED TIMING UI BUILDER
+    // =========================================================================
+    private void buildFixedTimingUI(LinearLayout container, int[] fixedFrequency, int[] startHour, int[] startMinute,
+                                    int[] activeInterval, List<int[]> fixedDoseTimes,
+                                    boolean isDark, int primaryColor, int textPrimary, int textSecondary) {
+        container.removeAllViews();
+
+        // 1. Frequency Selector (1x - 6x)
+        container.addView(createFormLabel("Daily Dosage (Times per day):", textPrimary));
+        HorizontalScrollView freqScroll = new HorizontalScrollView(this);
+        LinearLayout freqRow = new LinearLayout(this);
+        freqRow.setOrientation(LinearLayout.HORIZONTAL);
+        freqScroll.addView(freqRow);
+
+        List<Button> freqBtns = new ArrayList<>();
+        int[] freqs = {1, 2, 3, 4, 5, 6};
+
+        LinearLayout badgesContainer = new LinearLayout(this);
+        badgesContainer.setOrientation(LinearLayout.VERTICAL);
+
+        for (int f : freqs) {
+            Button fb = new Button(this);
+            fb.setText(f + "x daily");
+            fb.setTextSize(13);
+            fb.setTypeface(Typeface.DEFAULT_BOLD);
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpToPx(44));
+            flp.setMargins(0, 0, dpToPx(6), 0);
+            fb.setLayoutParams(flp);
+
+            fb.setOnClickListener(v -> {
+                fixedFrequency[0] = f;
+                for (int i = 0; i < freqs.length; i++) {
+                    boolean sel = (freqs[i] == f);
+                    styleRoundedButton(freqBtns.get(i), sel ? primaryColor : (isDark ? Color.parseColor("#2C2C2C") : Color.parseColor("#E0E0E0")), sel ? Color.WHITE : textPrimary);
+                }
+                recalcDoseTimes(fixedDoseTimes, startHour[0], startMinute[0], activeInterval[0], fixedFrequency[0]);
+                renderClickableBadges(badgesContainer, fixedDoseTimes, isDark, primaryColor, textPrimary, textSecondary);
+            });
+
+            freqBtns.add(fb);
+            freqRow.addView(fb);
+        }
+
+        // Highlight initial frequency button
+        for (int i = 0; i < freqs.length; i++) {
+            boolean sel = (freqs[i] == fixedFrequency[0]);
+            styleRoundedButton(freqBtns.get(i), sel ? primaryColor : (isDark ? Color.parseColor("#2C2C2C") : Color.parseColor("#E0E0E0")), sel ? Color.WHITE : textPrimary);
+        }
+        container.addView(freqScroll);
+
+        // 2. Start Time Button
+        container.addView(createFormLabel("First Dose / Start Time:", textPrimary));
+        Button btnStartTime = new Button(this);
+        btnStartTime.setText("⏰ First Dose: " + DateUtils.format12Hour(DateUtils.format24Hour(startHour[0], startMinute[0])));
+        styleRoundedButton(btnStartTime, isDark ? Color.parseColor("#2C2C2C") : Color.parseColor("#E0E0E0"), textPrimary);
+        btnStartTime.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(48)));
+        btnStartTime.setOnClickListener(v -> {
+            new TimePickerDialog(this, (tp, h, m) -> {
+                startHour[0] = h;
+                startMinute[0] = m;
+                btnStartTime.setText("⏰ First Dose: " + DateUtils.format12Hour(DateUtils.format24Hour(h, m)));
+                recalcDoseTimes(fixedDoseTimes, startHour[0], startMinute[0], activeInterval[0], fixedFrequency[0]);
+                renderClickableBadges(badgesContainer, fixedDoseTimes, isDark, primaryColor, textPrimary, textSecondary);
+            }, startHour[0], startMinute[0], false).show();
+        });
+        container.addView(btnStartTime);
+
+        // 3. Preset Interval Buttons (1h, 2h, 3h, 4h, 6h, 8h)
+        container.addView(createFormLabel("Interval Spacing Preset:", textPrimary));
+        HorizontalScrollView intScroll = new HorizontalScrollView(this);
+        LinearLayout intRow = new LinearLayout(this);
+        intRow.setOrientation(LinearLayout.HORIZONTAL);
+        intScroll.addView(intRow);
+
+        int[] intervalOptions = {1, 2, 3, 4, 6, 8};
+        List<Button> intervalBtns = new ArrayList<>();
+
+        for (int iv : intervalOptions) {
+            Button ib = new Button(this);
+            ib.setText(iv + " hrs");
+            ib.setTextSize(13);
+            ib.setTypeface(Typeface.DEFAULT_BOLD);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpToPx(44));
+            ilp.setMargins(0, 0, dpToPx(6), 0);
+            ib.setLayoutParams(ilp);
+
+            ib.setOnClickListener(v -> {
+                activeInterval[0] = iv;
+                for (int i = 0; i < intervalOptions.length; i++) {
+                    boolean sel = (intervalOptions[i] == iv);
+                    styleRoundedButton(intervalBtns.get(i), sel ? primaryColor : (isDark ? Color.parseColor("#2C2C2C") : Color.parseColor("#E0E0E0")), sel ? Color.WHITE : textPrimary);
+                }
+                recalcDoseTimes(fixedDoseTimes, startHour[0], startMinute[0], activeInterval[0], fixedFrequency[0]);
+                renderClickableBadges(badgesContainer, fixedDoseTimes, isDark, primaryColor, textPrimary, textSecondary);
+            });
+
+            intervalBtns.add(ib);
+            intRow.addView(ib);
+        }
+
+        // Highlight initial interval button
+        for (int i = 0; i < intervalOptions.length; i++) {
+            boolean sel = (intervalOptions[i] == activeInterval[0]);
+            styleRoundedButton(intervalBtns.get(i), sel ? primaryColor : (isDark ? Color.parseColor("#2C2C2C") : Color.parseColor("#E0E0E0")), sel ? Color.WHITE : textPrimary);
+        }
+        container.addView(intScroll);
+
+        // 4. Clickable Dose Badges Section
+        TextView lblBadges = createFormLabel("Generated Dose Schedule (Tap ANY to edit time):", textPrimary);
+        container.addView(lblBadges);
+        container.addView(badgesContainer);
+
+        renderClickableBadges(badgesContainer, fixedDoseTimes, isDark, primaryColor, textPrimary, textSecondary);
     }
 
-    private GradientDrawable createCardDrawable(int bgColor, int strokeColor, int radiusPx) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setShape(GradientDrawable.RECTANGLE);
-        gd.setColor(bgColor);
-        gd.setStroke(dpToPx(1), strokeColor);
-        gd.setCornerRadius(radiusPx);
-        return gd;
+    private void renderClickableBadges(LinearLayout container, List<int[]> doseTimes, boolean isDark, int primaryColor, int textPrimary, int textSecondary) {
+        container.removeAllViews();
+
+        for (int i = 0; i < doseTimes.size(); i++) {
+            final int doseIdx = i;
+            int[] dt = doseTimes.get(i);
+
+            LinearLayout badge = new LinearLayout(this);
+            badge.setOrientation(LinearLayout.HORIZONTAL);
+            badge.setGravity(Gravity.CENTER_VERTICAL);
+            badge.setPadding(dpToPx(14), dpToPx(10), dpToPx(14), dpToPx(10));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(50));
+            lp.setMargins(0, 0, 0, dpToPx(8));
+            badge.setLayoutParams(lp);
+
+            GradientDrawable bgd = new GradientDrawable();
+            bgd.setColor(isDark ? Color.parseColor("#222222") : Color.parseColor("#F3F4F6"));
+            bgd.setCornerRadius(dpToPx(10));
+            bgd.setStroke(dpToPx(1), isDark ? Color.parseColor("#374151") : Color.parseColor("#D1D5DB"));
+            badge.setBackground(bgd);
+
+            TextView tvDoseLabel = new TextView(this);
+            tvDoseLabel.setText("💧 Dose " + (doseIdx + 1) + ":");
+            tvDoseLabel.setTextSize(14);
+            tvDoseLabel.setTypeface(Typeface.DEFAULT_BOLD);
+            tvDoseLabel.setTextColor(textSecondary);
+            badge.addView(tvDoseLabel);
+
+            TextView tvDoseTime = new TextView(this);
+            tvDoseTime.setText("  " + DateUtils.format12Hour(DateUtils.format24Hour(dt[0], dt[1])));
+            tvDoseTime.setTextSize(16);
+            tvDoseTime.setTypeface(Typeface.DEFAULT_BOLD);
+            tvDoseTime.setTextColor(primaryColor);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
+            tvDoseTime.setLayoutParams(tlp);
+            badge.addView(tvDoseTime);
+
+            TextView tvEditHint = new TextView(this);
+            tvEditHint.setText("✏️ Change");
+            tvEditHint.setTextSize(13);
+            tvEditHint.setTextColor(textSecondary);
+            badge.addView(tvEditHint);
+
+            // Tapping badge opens clock picker for just this dose
+            badge.setOnClickListener(v -> {
+                new TimePickerDialog(this, (tp, h, m) -> {
+                    dt[0] = h;
+                    dt[1] = m;
+                    renderClickableBadges(container, doseTimes, isDark, primaryColor, textPrimary, textSecondary);
+                }, dt[0], dt[1], false).show();
+            });
+
+            container.addView(badge);
+        }
+    }
+
+    // =========================================================================
+    // GRADUAL TAPERING UI BUILDER
+    // =========================================================================
+    private static class TaperPhaseState {
+        int frequency = 4;
+        int durationDays = 7;
+        List<int[]> doseTimes = new ArrayList<>();
+    }
+
+    private void buildTaperTimingUI(LinearLayout container, List<TaperPhaseState> taperPhases,
+                                    boolean isDark, int primaryColor, int textPrimary, int textSecondary) {
+        container.removeAllViews();
+
+        TextView lblPhases = createFormLabel("Tapering Phases Schedule:", textPrimary);
+        container.addView(lblPhases);
+
+        LinearLayout phaseListContainer = new LinearLayout(this);
+        phaseListContainer.setOrientation(LinearLayout.VERTICAL);
+        container.addView(phaseListContainer);
+
+        renderTaperPhases(phaseListContainer, taperPhases, isDark, primaryColor, textPrimary, textSecondary);
+
+        // Add Phase Button
+        Button btnAddPhase = new Button(this);
+        btnAddPhase.setText("+ Add Tapering Phase");
+        styleRoundedButton(btnAddPhase, isDark ? Color.parseColor("#2C2C2C") : Color.parseColor("#E0E0E0"), textPrimary);
+        LinearLayout.LayoutParams aplp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(48));
+        aplp.setMargins(0, dpToPx(8), 0, 0);
+        btnAddPhase.setLayoutParams(aplp);
+        btnAddPhase.setOnClickListener(v -> {
+            int prevFreq = taperPhases.isEmpty() ? 4 : taperPhases.get(taperPhases.size() - 1).frequency;
+            int nextFreq = Math.max(1, prevFreq - 1);
+            TaperPhaseState newPhase = new TaperPhaseState();
+            newPhase.frequency = nextFreq;
+            newPhase.durationDays = 7;
+            recalcDoseTimes(newPhase.doseTimes, 8, 0, (14 / Math.max(1, nextFreq)), nextFreq);
+            taperPhases.add(newPhase);
+            renderTaperPhases(phaseListContainer, taperPhases, isDark, primaryColor, textPrimary, textSecondary);
+        });
+        container.addView(btnAddPhase);
+    }
+
+    private void renderTaperPhases(LinearLayout container, List<TaperPhaseState> taperPhases,
+                                   boolean isDark, int primaryColor, int textPrimary, int textSecondary) {
+        container.removeAllViews();
+
+        for (int pIdx = 0; pIdx < taperPhases.size(); pIdx++) {
+            final int phaseIndex = pIdx;
+            TaperPhaseState phase = taperPhases.get(pIdx);
+
+            LinearLayout phaseCard = new LinearLayout(this);
+            phaseCard.setOrientation(LinearLayout.VERTICAL);
+            phaseCard.setPadding(dpToPx(12), dpToPx(12), dpToPx(12), dpToPx(12));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, 0, dpToPx(10));
+            phaseCard.setLayoutParams(lp);
+
+            GradientDrawable pd = new GradientDrawable();
+            pd.setColor(isDark ? Color.parseColor("#1E1E1E") : Color.parseColor("#F9FAFB"));
+            pd.setCornerRadius(dpToPx(10));
+            pd.setStroke(dpToPx(1), isDark ? Color.parseColor("#374151") : Color.parseColor("#E5E7EB"));
+            phaseCard.setBackground(pd);
+
+            // Header: Phase X title + Delete button
+            LinearLayout header = new LinearLayout(this);
+            header.setOrientation(LinearLayout.HORIZONTAL);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView tvPhaseTitle = new TextView(this);
+            tvPhaseTitle.setText("Phase " + (phaseIndex + 1));
+            tvPhaseTitle.setTextSize(15);
+            tvPhaseTitle.setTypeface(Typeface.DEFAULT_BOLD);
+            tvPhaseTitle.setTextColor(primaryColor);
+            LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
+            tvPhaseTitle.setLayoutParams(hlp);
+            header.addView(tvPhaseTitle);
+
+            if (taperPhases.size() > 1) {
+                Button btnRemove = new Button(this);
+                btnRemove.setText("✕ Remove");
+                btnRemove.setTextSize(11);
+                styleRoundedButton(btnRemove, Color.parseColor("#EF4444"), Color.WHITE);
+                btnRemove.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpToPx(36)));
+                btnRemove.setOnClickListener(v -> {
+                    taperPhases.remove(phaseIndex);
+                    renderTaperPhases(container, taperPhases, isDark, primaryColor, textPrimary, textSecondary);
+                });
+                header.addView(btnRemove);
+            }
+            phaseCard.addView(header);
+
+            // Duration input
+            LinearLayout durRow = new LinearLayout(this);
+            durRow.setOrientation(LinearLayout.HORIZONTAL);
+            durRow.setGravity(Gravity.CENTER_VERTICAL);
+            durRow.setPadding(0, dpToPx(6), 0, dpToPx(4));
+
+            TextView tvDurLbl = new TextView(this);
+            tvDurLbl.setText("Duration (Days): ");
+            tvDurLbl.setTextColor(textPrimary);
+            tvDurLbl.setTextSize(13);
+            durRow.addView(tvDurLbl);
+
+            EditText etDays = new EditText(this);
+            etDays.setText(String.valueOf(phase.durationDays));
+            etDays.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+            etDays.setTextSize(13);
+            etDays.setLayoutParams(new LinearLayout.LayoutParams(dpToPx(60), ViewGroup.LayoutParams.WRAP_CONTENT));
+            etDays.setOnFocusChangeListener((v, hasFocus) -> {
+                if (!hasFocus) {
+                    try { phase.durationDays = Integer.parseInt(etDays.getText().toString()); } catch (Exception ignored) {}
+                }
+            });
+            durRow.addView(etDays);
+            phaseCard.addView(durRow);
+
+            // Frequency buttons for this phase
+            HorizontalScrollView pFreqScroll = new HorizontalScrollView(this);
+            LinearLayout pFreqRow = new LinearLayout(this);
+            pFreqRow.setOrientation(LinearLayout.HORIZONTAL);
+            pFreqScroll.addView(pFreqRow);
+
+            int[] freqs = {1, 2, 3, 4, 5, 6};
+            List<Button> pfBtns = new ArrayList<>();
+            LinearLayout pBadgesContainer = new LinearLayout(this);
+            pBadgesContainer.setOrientation(LinearLayout.VERTICAL);
+
+            for (int f : freqs) {
+                Button pfb = new Button(this);
+                pfb.setText(f + "x");
+                pfb.setTextSize(12);
+                pfb.setTypeface(Typeface.DEFAULT_BOLD);
+                LinearLayout.LayoutParams pflp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpToPx(38));
+                pflp.setMargins(0, 0, dpToPx(4), 0);
+                pfb.setLayoutParams(pflp);
+
+                pfb.setOnClickListener(v -> {
+                    phase.frequency = f;
+                    for (int i = 0; i < freqs.length; i++) {
+                        boolean sel = (freqs[i] == f);
+                        styleRoundedButton(pfBtns.get(i), sel ? primaryColor : (isDark ? Color.parseColor("#2C2C2C") : Color.parseColor("#E0E0E0")), sel ? Color.WHITE : textPrimary);
+                    }
+                    recalcDoseTimes(phase.doseTimes, 8, 0, (14 / Math.max(1, f)), f);
+                    renderClickableBadges(pBadgesContainer, phase.doseTimes, isDark, primaryColor, textPrimary, textSecondary);
+                });
+
+                pfBtns.add(pfb);
+                pFreqRow.addView(pfb);
+            }
+
+            for (int i = 0; i < freqs.length; i++) {
+                boolean sel = (freqs[i] == phase.frequency);
+                styleRoundedButton(pfBtns.get(i), sel ? primaryColor : (isDark ? Color.parseColor("#2C2C2C") : Color.parseColor("#E0E0E0")), sel ? Color.WHITE : textPrimary);
+            }
+            phaseCard.addView(pFreqScroll);
+
+            // Dose badges for this phase
+            phaseCard.addView(pBadgesContainer);
+            renderClickableBadges(pBadgesContainer, phase.doseTimes, isDark, primaryColor, textPrimary, textSecondary);
+
+            container.addView(phaseCard);
+        }
     }
 }
 EOF
 
-echo "=== [Step 2] Complete: MainActivity.java generated successfully ==="
+echo "STEP 2 COMPLETE: Intuitive Dosage, Interval Presets & Clickable Badge UI installed successfully."
