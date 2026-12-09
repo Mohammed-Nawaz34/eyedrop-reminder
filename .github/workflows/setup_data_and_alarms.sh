@@ -2,13 +2,14 @@
 set -e
 
 echo "====================================================="
-echo "Generating Data, Database, and Robust Alarm System..."
+echo "Generating Data, Database, and Multi-Notification Alarms..."
 echo "====================================================="
 
-mkdir -p app/src/main/java/com/example/eyedropreminder
+PACKAGE_DIR="app/src/main/java/com/example/eyedropreminder"
+mkdir -p "$PACKAGE_DIR"
 
 # 1. DateUtils.java
-cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/DateUtils.java
+cat << 'EOF' > "$PACKAGE_DIR/DateUtils.java"
 package com.example.eyedropreminder;
 
 import java.text.ParseException;
@@ -71,7 +72,7 @@ public class DateUtils {
 EOF
 
 # 2. MedPhase.java
-cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/MedPhase.java
+cat << 'EOF' > "$PACKAGE_DIR/MedPhase.java"
 package com.example.eyedropreminder;
 
 public class MedPhase {
@@ -96,7 +97,7 @@ public class MedPhase {
 EOF
 
 # 3. Medication.java
-cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/Medication.java
+cat << 'EOF' > "$PACKAGE_DIR/Medication.java"
 package com.example.eyedropreminder;
 
 import java.util.ArrayList;
@@ -140,7 +141,7 @@ public class Medication {
 EOF
 
 # 4. DailyReminderItem.java
-cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/DailyReminderItem.java
+cat << 'EOF' > "$PACKAGE_DIR/DailyReminderItem.java"
 package com.example.eyedropreminder;
 
 public class DailyReminderItem {
@@ -189,7 +190,7 @@ public class DailyReminderItem {
 EOF
 
 # 5. DatabaseHelper.java
-cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/DatabaseHelper.java
+cat << 'EOF' > "$PACKAGE_DIR/DatabaseHelper.java"
 package com.example.eyedropreminder;
 
 import android.content.ContentValues;
@@ -262,7 +263,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "setting_val TEXT" +
                 ");");
 
-        // Default anti-washout staggering delay = 5 minutes
         db.execSQL("INSERT INTO app_settings (setting_key, setting_val) VALUES ('stagger_delay_minutes', '5');");
     }
 
@@ -433,7 +433,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 String startDate = cursor.getString(cursor.getColumnIndexOrThrow("start_date"));
 
                 int daysDiff = DateUtils.getDaysDifference(startDate, targetDate);
-                if (daysDiff < 0) continue; // Future medication
+                if (daysDiff < 0) continue;
 
                 if ("STANDARD".equalsIgnoreCase(regimen)) {
                     int duration = cursor.getInt(cursor.getColumnIndexOrThrow("standard_duration_days"));
@@ -457,10 +457,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             cursor.close();
         }
 
-        // Apply anti-washout staggering for drops on the SAME eye sharing the same minute
         applyAntiWashoutStaggering(items, getStaggerDelayMinutes());
 
-        // Sort chronologically
         Collections.sort(items, new Comparator<DailyReminderItem>() {
             @Override
             public int compare(DailyReminderItem o1, DailyReminderItem o2) {
@@ -489,7 +487,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     private void applyAntiWashoutStaggering(List<DailyReminderItem> list, int staggerDelay) {
         if (staggerDelay <= 0) return;
-        // Group items by Eye so staggering is only applied per-eye (Left and Right fire simultaneously)
         List<DailyReminderItem> leftList = new ArrayList<>();
         List<DailyReminderItem> rightList = new ArrayList<>();
         for (DailyReminderItem item : list) {
@@ -524,7 +521,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 EOF
 
 # 6. AlarmSoundService.java
-cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmSoundService.java
+cat << 'EOF' > "$PACKAGE_DIR/AlarmSoundService.java"
 package com.example.eyedropreminder;
 
 import android.app.Notification;
@@ -698,7 +695,6 @@ public class AlarmSoundService extends Service {
                 .setAutoCancel(false)
                 .setOngoing(true)
                 .setColor(isLeft ? Color.parseColor("#D81B60") : Color.parseColor("#2E7D32"))
-                // Give unique group key per notification so Android NEVER auto-bundles or dismisses siblings
                 .setGroup("EYEDROP_NOTIF_" + notifId);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -752,7 +748,7 @@ public class AlarmSoundService extends Service {
                 }
                 if (vibrator != null && vibrator.hasVibrator()) {
                     long[] pattern = {0, 600, 300, 600, 1000};
-                    vibrator.vibrate(pattern, 0); // 0 = loop
+                    vibrator.vibrate(pattern, 0);
                 }
             } catch (Exception e) {
                 e.printStackTrace();
@@ -785,7 +781,7 @@ public class AlarmSoundService extends Service {
             if (wakeLock == null) {
                 PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
                 wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "eyedrop:alarm_wakelock");
-                wakeLock.acquire(10 * 60 * 1000L); // 10 minutes max
+                wakeLock.acquire(10 * 60 * 1000L);
             }
         } catch (Exception ignored) {}
     }
@@ -861,10 +857,9 @@ public class AlarmSoundService extends Service {
 EOF
 
 # 7. NotificationActionReceiver.java
-cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/NotificationActionReceiver.java
+cat << 'EOF' > "$PACKAGE_DIR/NotificationActionReceiver.java"
 package com.example.eyedropreminder;
 
-import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -891,21 +886,16 @@ public class NotificationActionReceiver extends BroadcastReceiver {
                 db.setDoseTaken(todayStr, medId, doseIndex, scheduledTime, true);
             }
 
-            // Reschedule remaining alarms for the day
             AlarmReceiver.scheduleDailyAlarms(context);
-
-            // Silence audio and dismiss ONLY this single notification
             AlarmSoundService.removeActiveNotification(context, notifId);
 
         } else if (ACTION_SILENCE.equals(action)) {
-            // Silence alarm sound/vibration immediately
             AlarmSoundService.stopRinging(context);
             if (notifId != -1) {
                 AlarmSoundService.removeActiveNotification(context, notifId);
             }
 
         } else if (ACTION_DISMISS.equals(action)) {
-            // User swiped notification away
             if (notifId != -1) {
                 AlarmSoundService.removeActiveNotification(context, notifId);
             }
@@ -915,7 +905,7 @@ public class NotificationActionReceiver extends BroadcastReceiver {
 EOF
 
 # 8. AlarmReceiver.java
-cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmReceiver.java
+cat << 'EOF' > "$PACKAGE_DIR/AlarmReceiver.java"
 package com.example.eyedropreminder;
 
 import android.app.AlarmManager;
@@ -949,7 +939,6 @@ public class AlarmReceiver extends BroadcastReceiver {
                 notifId = eyePrefix + (medId * 1000) + doseIndex;
             }
 
-            // Start foreground sound and vibration service
             Intent serviceIntent = new Intent(context, AlarmSoundService.class);
             serviceIntent.setAction(AlarmSoundService.ACTION_START_ALARM);
             serviceIntent.putExtra("notif_id", notifId);
@@ -983,10 +972,10 @@ public class AlarmReceiver extends BroadcastReceiver {
         int currentMinutes = (nowCal.get(Calendar.HOUR_OF_DAY) * 60) + nowCal.get(Calendar.MINUTE);
 
         for (DailyReminderItem item : items) {
-            if (item.isTaken()) continue; // Do not schedule alarms for already taken doses
+            if (item.isTaken()) continue;
 
             int itemMins = item.getScheduledMinutes();
-            if (itemMins < currentMinutes) continue; // Past time today
+            if (itemMins < currentMinutes) continue;
 
             Calendar targetCal = Calendar.getInstance();
             targetCal.set(Calendar.HOUR_OF_DAY, itemMins / 60);
@@ -1028,7 +1017,7 @@ public class AlarmReceiver extends BroadcastReceiver {
 EOF
 
 # 9. BootReceiver.java
-cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/BootReceiver.java
+cat << 'EOF' > "$PACKAGE_DIR/BootReceiver.java"
 package com.example.eyedropreminder;
 
 import android.content.BroadcastReceiver;
@@ -1043,7 +1032,6 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
             "android.intent.action.QUICKBOOT_POWERON".equals(action) ||
             "com.htc.intent.action.QUICKBOOT_POWERON".equals(action)) {
-            // Re-arm alarms on reboot
             AlarmReceiver.scheduleDailyAlarms(context);
         }
     }
@@ -1051,5 +1039,3 @@ public class BootReceiver extends BroadcastReceiver {
 EOF
 
 echo "Step 1: Data, Database, and Multi-Notification Alarms generated successfully."
-EOF
-chmod +x .github/workflows/setup_data_and_alarms.sh
