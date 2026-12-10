@@ -2,6 +2,212 @@
 set -e
 
 echo "========================================================"
+echo " Setting up Eye Drop Reminder - Part 1: Project & Config"
+echo "========================================================"
+
+# 1. settings.gradle
+cat << 'EOF' > settings.gradle
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "EyeDropReminder"
+include ':app'
+EOF
+
+# 2. Project build.gradle
+cat << 'EOF' > build.gradle
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.2.0'
+    }
+}
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+EOF
+
+# 3. Create Persistent Release Keystore if not present
+if [ ! -f release.keystore ]; then
+    echo "Creating persistent release keystore..."
+    keytool -genkeypair -v \
+        -keystore release.keystore \
+        -alias eyedropkey \
+        -keyalg RSA \
+        -keysize 2048 \
+        -validity 10000 \
+        -storepass EyeDropSafeKey2025 \
+        -keypass EyeDropSafeKey2025 \
+        -dname "CN=EyeDropReminder, OU=Healthcare, O=RecoveryApp, L=Austin, ST=Texas, C=US"
+fi
+
+# 4. App build.gradle (Includes androidx.core:core and androidx.appcompat)
+mkdir -p app
+cat << 'EOF' > app/build.gradle
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.eyedropreminder'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.example.eyedropreminder"
+        minSdk 21
+        targetSdk 34
+        versionCode 3
+        versionName "1.2.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file("${rootDir}/release.keystore")
+            storePassword "EyeDropSafeKey2025"
+            keyAlias "eyedropkey"
+            keyPassword "EyeDropSafeKey2025"
+            v1SigningEnabled true
+            v2SigningEnabled true
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.core:core:1.12.0'
+    implementation 'com.google.android.material:material:1.11.0'
+}
+EOF
+
+# 5. AndroidManifest.xml (clean namespace, alarm & notification permissions)
+mkdir -p app/src/main
+cat << 'EOF' > app/src/main/AndroidManifest.xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Eye Drop Reminder"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustPan">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".AlarmReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.example.eyedropreminder.ACTION_ALARM_TRIGGER" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".NotificationActionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.example.eyedropreminder.ACTION_MARK_TAKEN" />
+                <action android:name="com.example.eyedropreminder.ACTION_SILENCE" />
+                <action android:name="com.example.eyedropreminder.ACTION_DISMISS" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+    </application>
+</manifest>
+EOF
+
+# 6. Ensure default launcher icons exist
+mkdir -p app/src/main/res/mipmap-hdpi
+mkdir -p app/src/main/res/values
+
+cat << 'EOF' > app/src/main/res/values/strings.xml
+<resources>
+    <string name="app_name">Eye Drop Reminder</string>
+</resources>
+EOF
+
+echo "========================================================"
+echo " Part 1 Setup Complete! Gradle & Manifest Synchronized. "
+echo "========================================================"
+```
+
+4. Click **Commit changes...** -> **Commit directly to the `main` branch**.
+
+---
+
+### Step 2: Update `.github/workflows/setup_data_and_alarms.sh`
+
+1. Open `.github/workflows/setup_data_and_alarms.sh` on GitHub.
+2. Click the **Pencil icon** (Edit this file).
+3. Select all (`Ctrl+A` or `Cmd+A`), delete everything, and paste the code below:
+
+```bash
+#!/bin/bash
+set -e
+
+echo "========================================================"
 echo " Setting up Eye Drop Reminder - Part 2: Data & Alarms"
 echo "========================================================"
 
@@ -76,6 +282,10 @@ public class DateUtils {
         return String.format(Locale.US, "%02d:%02d %s", dispHour, min, ampm);
     }
 
+    public static String getFormattedTime(int totalMinutes) {
+        return minuteToTimeString(totalMinutes);
+    }
+
     public static int getCurrentMinuteOfDay() {
         Calendar cal = Calendar.getInstance();
         return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
@@ -98,7 +308,7 @@ public class MedPhase {
     private int phaseOrder;
     private int frequency;
     private int durationDays;
-    private String doseTimesString; // Comma-separated minutes: "480,720,960,1200"
+    private String doseTimesString;
 
     public MedPhase() {}
 
@@ -168,7 +378,7 @@ import java.util.List;
 public class Medication {
     private long id;
     private String name;
-    private String eye; // "LEFT", "RIGHT", or "BOTH"
+    private String eye;
     private boolean isTapering;
     private String startDate;
     private int totalDurationDays;
@@ -216,7 +426,7 @@ public class Medication {
         } else if ("RIGHT".equalsIgnoreCase(eye)) {
             return "#2E7D32"; // Green
         }
-        return "#1565C0"; // Blue / Both
+        return "#1565C0";
     }
 
     public String getFormattedDateRange() {
@@ -241,7 +451,8 @@ public class DailyReminderItem {
 
     private long medicationId;
     private String medicationName;
-    private String eye; // "LEFT", "RIGHT"
+    private String eye;
+    private String dateStr;
     private int scheduledMinute;
     private int staggeredMinute;
     private int doseIndex;
@@ -257,12 +468,21 @@ public class DailyReminderItem {
 
     public long getMedicationId() { return medicationId; }
     public void setMedicationId(long medicationId) { this.medicationId = medicationId; }
+    public long getMedId() { return medicationId; }
+    public void setMedId(long medId) { this.medicationId = medId; }
 
     public String getMedicationName() { return medicationName; }
     public void setMedicationName(String medicationName) { this.medicationName = medicationName; }
+    public String getMedName() { return medicationName; }
+    public void setMedName(String medName) { this.medicationName = medName; }
 
     public String getEye() { return eye; }
     public void setEye(String eye) { this.eye = eye; }
+
+    public String getDateStr() {
+        return (dateStr != null && !dateStr.isEmpty()) ? dateStr : DateUtils.getTodayDateString();
+    }
+    public void setDateStr(String dateStr) { this.dateStr = dateStr; }
 
     public int getScheduledMinute() { return scheduledMinute; }
     public void setScheduledMinute(int scheduledMinute) { this.scheduledMinute = scheduledMinute; }
@@ -310,6 +530,10 @@ public class DailyReminderItem {
 
     public String getTimeFormatted() {
         return DateUtils.minuteToTimeString(getStaggeredMinute());
+    }
+
+    public String getFormattedStaggeredTime() {
+        return getTimeFormatted();
     }
 
     public String getEyeColorHex() {
@@ -393,7 +617,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "setting_key TEXT PRIMARY KEY, " +
                 "setting_value TEXT NOT NULL)");
 
-        // Default anti-washout stagger delay: 5 minutes
         ContentValues cv = new ContentValues();
         cv.put("setting_key", "stagger_delay_minutes");
         cv.put("setting_value", "5");
@@ -490,9 +713,18 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public List<Medication> getAllMedications() {
+        return getMedicationsForEye("ALL");
+    }
+
+    public List<Medication> getMedicationsForEye(String eye) {
         List<Medication> list = new ArrayList<>();
         SQLiteDatabase db = getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT id, name, eye, is_tapering, start_date, duration_days FROM medications ORDER BY id DESC", null);
+        Cursor cursor;
+        if ("ALL".equalsIgnoreCase(eye)) {
+            cursor = db.rawQuery("SELECT id, name, eye, is_tapering, start_date, duration_days FROM medications ORDER BY id DESC", null);
+        } else {
+            cursor = db.rawQuery("SELECT id, name, eye, is_tapering, start_date, duration_days FROM medications WHERE UPPER(eye) = ? OR UPPER(eye) = 'BOTH' ORDER BY id DESC", new String[]{eye.toUpperCase()});
+        }
         if (cursor != null) {
             while (cursor.moveToNext()) {
                 Medication med = new Medication();
@@ -546,6 +778,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.insert("daily_logs", null, cv);
     }
 
+    public void markDoseTaken(long medId, String eye, String date, int scheduledMinute, int doseIndex, String timeStr) {
+        markDoseTaken(medId, date, scheduledMinute, doseIndex);
+    }
+
     public void undoDoseTaken(long medId, String date, int scheduledMinute, int doseIndex) {
         SQLiteDatabase db = getWritableDatabase();
         db.delete("daily_logs", "med_id = ? AND date = ? AND scheduled_minute = ? AND dose_index = ?",
@@ -569,7 +805,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
             int dayOffset = DateUtils.daysBetween(med.getStartDate(), date);
             if (dayOffset < 0 || dayOffset >= med.getTotalDurationDays()) {
-                continue; // Not active on this date
+                continue;
             }
 
             int currentDay = dayOffset + 1;
@@ -595,6 +831,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     item.setMedicationId(med.getId());
                     item.setMedicationName(med.getName());
                     item.setEye(med.getEye());
+                    item.setDateStr(date);
                     item.setScheduledMinute(scheduledMin);
                     item.setStaggeredMinute(scheduledMin);
                     item.setDoseIndex(i + 1);
@@ -603,17 +840,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     item.setTotalDays(med.getTotalDurationDays());
                     item.setPhaseOrder(activePhase.getPhaseOrder());
 
-                    // Check if logged
                     checkLoggedStatus(item, date, currentMinute);
                     items.add(item);
                 }
             }
         }
 
-        // Apply anti-washout staggering per eye
         applyAntiWashoutStaggering(items, staggerDelay);
 
-        // Sort chronologically by staggered minute
         Collections.sort(items, new Comparator<DailyReminderItem>() {
             @Override
             public int compare(DailyReminderItem o1, DailyReminderItem o2) {
@@ -697,7 +931,7 @@ public class AlarmSoundService {
             }
         }
         if (sWakeLock != null && !sWakeLock.isHeld()) {
-            sWakeLock.acquire(60 * 1000L); // 60 seconds max
+            sWakeLock.acquire(60 * 1000L);
         }
     }
 
@@ -737,7 +971,6 @@ public class AlarmSoundService {
                 sRingtone.play();
             }
 
-            // Vibration: 0ms delay, 600ms on, 300ms off, 600ms on, 1000ms off
             long[] pattern = {0, 600, 300, 600, 1000};
             sVibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
             if (sVibrator != null && sVibrator.hasVibrator()) {
@@ -832,13 +1065,9 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         int notifId = generateNotificationId(eye, medId, staggeredMin, doseIndex);
 
-        // Start ringing and vibration
         AlarmSoundService.playRingtone(context, medName, eye);
-
-        // Create high-importance channel
         createNotificationChannel(context);
 
-        // Intent when notification is tapped: Open app to target eye
         Intent openAppIntent = new Intent(context, MainActivity.class);
         openAppIntent.setAction("ACTION_VIEW_DROP_" + notifId);
         openAppIntent.putExtra(EXTRA_EYE, eye);
@@ -847,7 +1076,6 @@ public class AlarmReceiver extends BroadcastReceiver {
                 context, notifId, openAppIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        // Action 1: Mark As Taken
         Intent takenIntent = new Intent(context, NotificationActionReceiver.class);
         takenIntent.setAction(NotificationActionReceiver.ACTION_MARK_TAKEN);
         takenIntent.putExtra(EXTRA_MED_ID, medId);
@@ -859,7 +1087,6 @@ public class AlarmReceiver extends BroadcastReceiver {
                 context, (notifId * 7) + 1, takenIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        // Action 2: Silence
         Intent silenceIntent = new Intent(context, NotificationActionReceiver.class);
         silenceIntent.setAction(NotificationActionReceiver.ACTION_SILENCE);
         silenceIntent.putExtra(EXTRA_NOTIF_ID, notifId);
@@ -867,7 +1094,6 @@ public class AlarmReceiver extends BroadcastReceiver {
                 context, (notifId * 7) + 2, silenceIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        // DeleteIntent (swipe dismissal)
         Intent dismissIntent = new Intent(context, NotificationActionReceiver.class);
         dismissIntent.setAction(NotificationActionReceiver.ACTION_DISMISS);
         dismissIntent.putExtra(EXTRA_NOTIF_ID, notifId);
@@ -1012,7 +1238,6 @@ public class NotificationActionReceiver extends BroadcastReceiver {
         String action = intent.getAction();
         int notifId = intent.getIntExtra(AlarmReceiver.EXTRA_NOTIF_ID, 0);
 
-        // Always stop alarm ringing audio and vibration
         AlarmSoundService.stopRinging(context);
 
         if (ACTION_MARK_TAKEN.equals(action)) {
@@ -1026,7 +1251,7 @@ public class NotificationActionReceiver extends BroadcastReceiver {
             AlarmReceiver.scheduleAllAlarms(context);
 
         } else if (ACTION_SILENCE.equals(action)) {
-            // Audio already silenced above
+            // Audio already stopped
         } else if (ACTION_DISMISS.equals(action)) {
             NotificationManagerCompat.from(context).cancel(notifId);
         }
