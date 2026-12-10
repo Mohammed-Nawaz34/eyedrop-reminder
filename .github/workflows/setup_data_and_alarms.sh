@@ -79,15 +79,9 @@ public class DateUtils {
 
     public static String formatDisplayDate(String dateStr) {
         try {
-            if (getTodayDateStr().equals(dateStr)) {
-                return "Today";
-            }
-            if (addDays(getTodayDateStr(), -1).equals(dateStr)) {
-                return "Yesterday";
-            }
-            if (addDays(getTodayDateStr(), 1).equals(dateStr)) {
-                return "Tomorrow";
-            }
+            if (getTodayDateStr().equals(dateStr)) return "Today";
+            if (addDays(getTodayDateStr(), -1).equals(dateStr)) return "Yesterday";
+            if (addDays(getTodayDateStr(), 1).equals(dateStr)) return "Tomorrow";
             SimpleDateFormat sdf = new SimpleDateFormat(DATE_FORMAT, Locale.US);
             Date d = sdf.parse(dateStr);
             SimpleDateFormat displayFormat = new SimpleDateFormat("EEE, MMM d", Locale.US);
@@ -159,7 +153,7 @@ public class Medication {
     private int startMinute = 480;
     private int intervalMinutes = 240;
     private String doseTimesCsv;
-    private String weeklyTaperCsv; // e.g., "6,5,4,3,2,1"
+    private String weeklyTaperCsv;
     private int staggerDelayMinutes = 5;
     private String capColorName = "Pink Cap";
     private String capColorHex = "#EC4899";
@@ -348,7 +342,7 @@ public class DailyReminderItem {
 }
 EOF
 
-# 4. DatabaseHelper.java
+# 4. DatabaseHelper.java (Includes per-day custom time overrides)
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/DatabaseHelper.java
 package com.example.eyedropreminder;
 
@@ -368,8 +362,8 @@ import java.util.List;
 import java.util.Map;
 
 public class DatabaseHelper extends SQLiteOpenHelper {
-    private static final String DATABASE_NAME = "eyedrop_recovery_v6.db";
-    private static final int DATABASE_VERSION = 6;
+    private static final String DATABASE_NAME = "eyedrop_recovery_v7.db";
+    private static final int DATABASE_VERSION = 7;
     private static DatabaseHelper instance;
 
     public static synchronized DatabaseHelper getInstance(Context context) {
@@ -415,11 +409,20 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "eye TEXT NOT NULL," +
                 "UNIQUE(med_id, log_date, dose_index) ON CONFLICT REPLACE)");
 
+        db.execSQL("CREATE TABLE IF NOT EXISTS dose_time_overrides (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "med_id INTEGER NOT NULL," +
+                "log_date TEXT NOT NULL," +
+                "dose_index INTEGER NOT NULL," +
+                "custom_minute INTEGER NOT NULL," +
+                "UNIQUE(med_id, log_date, dose_index) ON CONFLICT REPLACE)");
+
         seedDefaultMedications(db);
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        db.execSQL("DROP TABLE IF EXISTS dose_time_overrides");
         db.execSQL("DROP TABLE IF EXISTS daily_logs");
         db.execSQL("DROP TABLE IF EXISTS medications");
         onCreate(db);
@@ -446,24 +449,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         pred.put("created_at", System.currentTimeMillis());
         db.insert("medications", null, pred);
 
-        ContentValues moxi = new ContentValues();
-        moxi.put("name", "Moxifloxacin (Antibiotic)");
-        moxi.put("target_eye", Medication.EYE_LEFT);
-        moxi.put("schedule_type", Medication.TYPE_FIXED);
-        moxi.put("start_date", today);
-        moxi.put("end_date", DateUtils.addDays(today, 13));
-        moxi.put("total_days", 14);
-        moxi.put("frequency_per_day", 3);
-        moxi.put("start_minute", 480);
-        moxi.put("interval_minutes", 300);
-        moxi.put("dose_times_csv", "480,780,1080");
-        moxi.put("stagger_delay_minutes", 5);
-        moxi.put("cap_color_name", "Tan Cap");
-        moxi.put("cap_color_hex", "#D97706");
-        moxi.put("is_active", 1);
-        moxi.put("created_at", System.currentTimeMillis() + 10);
-        db.insert("medications", null, moxi);
-
         ContentValues tears = new ContentValues();
         tears.put("name", "Refresh Tears (Lubricant)");
         tears.put("target_eye", Medication.EYE_RIGHT);
@@ -479,7 +464,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         tears.put("cap_color_name", "White Cap");
         tears.put("cap_color_hex", "#E2E8F0");
         tears.put("is_active", 1);
-        tears.put("created_at", System.currentTimeMillis() + 20);
+        tears.put("created_at", System.currentTimeMillis() + 10);
         db.insert("medications", null, tears);
     }
 
@@ -520,6 +505,30 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.delete("medications", "id = ?", new String[]{String.valueOf(medId)});
         db.delete("daily_logs", "med_id = ?", new String[]{String.valueOf(medId)});
+        db.delete("dose_time_overrides", "med_id = ?", new String[]{String.valueOf(medId)});
+    }
+
+    public synchronized void setDoseTimeOverride(long medId, String dateStr, int doseIndex, int customMinute) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("med_id", medId);
+        cv.put("log_date", dateStr);
+        cv.put("dose_index", doseIndex);
+        cv.put("custom_minute", customMinute);
+        db.insertWithOnConflict("dose_time_overrides", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    private Integer getDoseTimeOverride(SQLiteDatabase db, long medId, String dateStr, int doseIndex) {
+        Cursor c = db.rawQuery(
+                "SELECT custom_minute FROM dose_time_overrides WHERE med_id = ? AND log_date = ? AND dose_index = ?",
+                new String[]{String.valueOf(medId), dateStr, String.valueOf(doseIndex)}
+        );
+        Integer result = null;
+        if (c != null && c.moveToFirst()) {
+            result = c.getInt(0);
+            c.close();
+        }
+        return result;
     }
 
     public synchronized List<Medication> getAllActiveMedications() {
@@ -596,7 +605,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     : "Fixed (" + times.size() + "x/day)";
 
             for (int i = 0; i < times.size(); i++) {
-                int originalMin = times.get(i);
+                Integer overrideMin = getDoseTimeOverride(db, med.getId(), targetDate, i);
+                int originalMin = (overrideMin != null) ? overrideMin : times.get(i);
+
                 DailyReminderItem item = new DailyReminderItem();
                 item.setMedId(med.getId());
                 item.setMedName(med.getName());
@@ -639,7 +650,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
 
         // Same-eye washout delay: if two drops are in the SAME eye within stagger window, delay the second drop.
-        // Left eye + Right eye at the same time stay at the exact same minute so both show together.
         Map<String, List<DailyReminderItem>> eyeGroups = new HashMap<>();
         for (DailyReminderItem item : rawDoses) {
             String eye = item.getEye();
@@ -683,7 +693,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             public int compare(DailyReminderItem o1, DailyReminderItem o2) {
                 int cmp = Integer.compare(o1.getScheduledMinute(), o2.getScheduledMinute());
                 if (cmp != 0) return cmp;
-                // Left eye first, then Right eye when paired at the exact same time
                 return o1.getEye().compareTo(o2.getEye());
             }
         });
@@ -838,10 +847,11 @@ public class AlarmSoundService extends Service {
 }
 EOF
 
-# 6. AlarmReceiver.java
+# 6. AlarmReceiver.java (Handles simultaneous Left+Right eyes with +1 min offset & Auto-SMS Missed Alert)
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmReceiver.java
 package com.example.eyedropreminder;
 
+import android.Manifest;
 import android.app.AlarmManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -849,23 +859,29 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
+import android.telephony.SmsManager;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
 import java.util.Calendar;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class AlarmReceiver extends BroadcastReceiver {
     public static final String ACTION_TRIGGER_ALARM = "com.example.eyedropreminder.ACTION_TRIGGER_ALARM";
+    public static final String ACTION_CHECK_MISSED = "com.example.eyedropreminder.ACTION_CHECK_MISSED";
     public static final String ACTION_DOSE_UPDATED = "com.example.eyedropreminder.ACTION_DOSE_UPDATED";
-    public static final String CHANNEL_ID = "eyedrop_alarm_channel_v4";
+    public static final String CHANNEL_ID = "eyedrop_alarm_channel_v5";
     public static final String EXTRA_MED_ID = "med_id";
     public static final String EXTRA_EYE = "target_eye";
     public static final String EXTRA_MED_NAME = "med_name";
@@ -876,6 +892,12 @@ public class AlarmReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        String action = intent.getAction();
+        if (ACTION_CHECK_MISSED.equals(action)) {
+            handleMissedDoseCheck(context, intent);
+            return;
+        }
+
         PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         PowerManager.WakeLock wakeLock = null;
         if (pm != null) {
@@ -901,7 +923,6 @@ public class AlarmReceiver extends BroadcastReceiver {
         int notifId = (Medication.EYE_LEFT.equalsIgnoreCase(eye) ? 100000 : 200000)
                 + (int)((medId % 100) * 1000) + (doseIndex * 10) + (scheduledMin % 10);
 
-        // Launch full-screen lock-screen alarm overlay
         Intent fullScreenIntent = new Intent(context, AlarmActivity.class);
         fullScreenIntent.putExtra(EXTRA_MED_ID, medId);
         fullScreenIntent.putExtra(EXTRA_EYE, eye);
@@ -963,7 +984,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(eyeLabel + " • " + medName)
-                    .setContentText((capName.isEmpty() ? "" : "[" + capName + "] ") + "Scheduled for " + DateUtils.formatMinute(scheduledMin))
+                    .setContentText((capName.isEmpty() ? "" : "[" + capName + "] ") + "Due at " + DateUtils.formatMinute(scheduledMin))
                     .setColor(eyeColor)
                     .setColorized(true)
                     .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -987,12 +1008,101 @@ public class AlarmReceiver extends BroadcastReceiver {
             context.startActivity(fullScreenIntent);
         } catch (Exception ignored) {}
 
+        // Schedule a 30-minute overdue check to auto-notify caregiver if not taken
+        scheduleMissedDoseCheck(context, medId, eye, medName, doseIndex, scheduledMin);
+
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
         }
 
-        // Schedule next independent alarm regardless of whether user taps Taken
         scheduleNextAlarms(context);
+    }
+
+    private void scheduleMissedDoseCheck(Context context, long medId, String eye, String medName, int doseIndex, int scheduledMin) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+
+        Intent checkIntent = new Intent(context, AlarmReceiver.class);
+        checkIntent.setAction(ACTION_CHECK_MISSED);
+        checkIntent.putExtra(EXTRA_MED_ID, medId);
+        checkIntent.putExtra(EXTRA_EYE, eye);
+        checkIntent.putExtra(EXTRA_MED_NAME, medName);
+        checkIntent.putExtra(EXTRA_DOSE_INDEX, doseIndex);
+        checkIntent.putExtra(EXTRA_SCHEDULED_MIN, scheduledMin);
+
+        int reqCode = 700000 + (int)((medId % 100) * 100) + doseIndex;
+        PendingIntent pi = PendingIntent.getBroadcast(context, reqCode, checkIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        long triggerAt = System.currentTimeMillis() + (30 * 60 * 1000L);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+        } else {
+            am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+        }
+    }
+
+    private void handleMissedDoseCheck(Context context, Intent intent) {
+        long medId = intent.getLongExtra(EXTRA_MED_ID, 0);
+        String eye = intent.getStringExtra(EXTRA_EYE);
+        String medName = intent.getStringExtra(EXTRA_MED_NAME);
+        int doseIndex = intent.getIntExtra(EXTRA_DOSE_INDEX, 0);
+        int scheduledMin = intent.getIntExtra(EXTRA_SCHEDULED_MIN, 0);
+
+        DatabaseHelper db = DatabaseHelper.getInstance(context);
+        String today = DateUtils.getTodayDateStr();
+        List<DailyReminderItem> items = db.getDailyScheduleForDate(today, "ALL");
+
+        boolean stillNotTaken = false;
+        for (DailyReminderItem item : items) {
+            if (item.getMedId() == medId && item.getDoseIndex() == doseIndex) {
+                if (!DailyReminderItem.STATUS_TAKEN.equalsIgnoreCase(item.getStatus())) {
+                    stillNotTaken = true;
+                }
+                break;
+            }
+        }
+
+        if (!stillNotTaken) return;
+
+        SharedPreferences prefs = context.getSharedPreferences("EyeDropCarePrefs", Context.MODE_PRIVATE);
+        boolean autoSmsEnabled = prefs.getBoolean("auto_sms_enabled", false);
+        String caregiverPhone = prefs.getString("caregiver_phone", "");
+
+        String eyeLabel = Medication.EYE_LEFT.equalsIgnoreCase(eye) ? "LEFT EYE" : "RIGHT EYE";
+        String msg = "⚠️ Eye Drop Care Alert: " + medName + " (" + eyeLabel + ") scheduled for "
+                + DateUtils.formatMinute(scheduledMin) + " was missed (30 mins overdue).";
+
+        if (autoSmsEnabled && !caregiverPhone.isEmpty() &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
+            try {
+                SmsManager smsManager = SmsManager.getDefault();
+                smsManager.sendTextMessage(caregiverPhone, null, msg, null, null);
+            } catch (Exception ignored) {}
+        }
+
+        // Also show a one-tap notification to share report via WhatsApp/SMS
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType("text/plain");
+            shareIntent.putExtra(Intent.EXTRA_TEXT, msg);
+            Intent chooser = Intent.createChooser(shareIntent, "Send Missed Drop Alert to Family");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+            PendingIntent sharePi = PendingIntent.getActivity(context, 800000 + doseIndex, chooser,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+            NotificationCompat.Builder b = new NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setContentTitle("⚠️ Missed Drop: " + medName)
+                    .setContentText("Tap to send report to family / caregiver")
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setAutoCancel(true)
+                    .setContentIntent(sharePi);
+
+            nm.notify(850000 + doseIndex, b.build());
+        }
     }
 
     public static void scheduleNextAlarms(Context context) {
@@ -1006,18 +1116,26 @@ public class AlarmReceiver extends BroadcastReceiver {
         long nowMillis = System.currentTimeMillis();
         Calendar cal = Calendar.getInstance();
 
+        // Track trigger timestamps per minute so Left + Right eye at same minute fire 1 minute apart
+        // instead of overwriting each other on lock screen
+        Map<Integer, Integer> minuteSlotCounter = new HashMap<>();
+
         for (DailyReminderItem item : schedule) {
             if (DailyReminderItem.STATUS_TAKEN.equalsIgnoreCase(item.getStatus())) {
                 continue;
             }
 
+            int schedMin = item.getScheduledMinute();
+            int slotOffset = minuteSlotCounter.containsKey(schedMin) ? minuteSlotCounter.get(schedMin) : 0;
+            minuteSlotCounter.put(schedMin, slotOffset + 1);
+
             cal.setTimeInMillis(nowMillis);
-            cal.set(Calendar.HOUR_OF_DAY, item.getScheduledMinute() / 60);
-            cal.set(Calendar.MINUTE, item.getScheduledMinute() % 60);
+            cal.set(Calendar.HOUR_OF_DAY, schedMin / 60);
+            cal.set(Calendar.MINUTE, schedMin % 60);
             cal.set(Calendar.SECOND, 0);
             cal.set(Calendar.MILLISECOND, 0);
 
-            long triggerAt = cal.getTimeInMillis();
+            long triggerAt = cal.getTimeInMillis() + (slotOffset * 60 * 1000L);
             if (triggerAt > nowMillis) {
                 Intent intent = new Intent(context, AlarmReceiver.class);
                 intent.setAction(ACTION_TRIGGER_ALARM);
@@ -1076,7 +1194,6 @@ public class NotificationActionReceiver extends BroadcastReceiver {
                 db.markDoseTaken(medId, DateUtils.getTodayDateStr(), doseIndex, scheduledMin, eye);
                 AlarmReceiver.scheduleNextAlarms(context);
 
-                // Notify open MainActivity to update live & start washout timer if another drop is queued
                 Intent updateIntent = new Intent(AlarmReceiver.ACTION_DOSE_UPDATED);
                 updateIntent.setPackage(context.getPackageName());
                 updateIntent.putExtra(AlarmReceiver.EXTRA_EYE, eye);

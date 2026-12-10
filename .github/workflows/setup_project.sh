@@ -69,8 +69,8 @@ android {
         applicationId "com.example.eyedropreminder"
         minSdk 26
         targetSdk 34
-        versionCode 4
-        versionName "4.0"
+        versionCode 5
+        versionName "5.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -126,6 +126,7 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
 
     <application
         android:allowBackup="true"
@@ -160,6 +161,7 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
             android:exported="true">
             <intent-filter>
                 <action android:name="com.example.eyedropreminder.ACTION_TRIGGER_ALARM" />
+                <action android:name="com.example.eyedropreminder.ACTION_CHECK_MISSED" />
             </intent-filter>
         </receiver>
 
@@ -190,7 +192,7 @@ EOF
 # 5. strings.xml & themes.xml
 cat << 'EOF' > app/src/main/res/values/strings.xml
 <resources>
-    <string name="app_name">Eye Drop Reminder</string>
+    <string name="app_name">Eye Drop Care</string>
 </resources>
 EOF
 
