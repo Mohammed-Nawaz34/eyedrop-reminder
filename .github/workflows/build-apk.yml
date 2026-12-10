@@ -23,6 +23,21 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
+      - name: Generate Persistent Release Keystore
+        run: |
+          if [ ! -f "release.keystore" ]; then
+            echo "Generating production release keystore..."
+            keytool -genkeypair \
+              -alias eyedropkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -keystore release.keystore \
+              -storepass EyeDropSafeKey2025 \
+              -keypass EyeDropSafeKey2025 \
+              -dname "CN=EyeDropReminder, OU=Healthcare, O=RecoveryApps, L=NewYork, ST=NY, C=US"
+          fi
+
       - name: Run Setup Scripts (Parts 1, 2, and 3)
         run: |
           chmod +x .github/workflows/setup_project.sh
@@ -41,17 +56,17 @@ jobs:
       - name: Ensure Gradle Wrapper Exists
         run: |
           if [ ! -f "./gradlew" ]; then
-            echo "gradlew not found in repository. Generating Gradle 8.2 wrapper..."
+            echo "gradlew not found. Generating Gradle 8.2 wrapper..."
             gradle wrapper --gradle-version 8.2
           fi
           chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Build Signed Release APK
+        run: ./gradlew assembleRelease --stacktrace
 
-      - name: Upload Debug APK Artifact
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: eyedrop-reminder-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: eyedrop-reminder-release
+          path: app/build/outputs/apk/release/app-release.apk
           retention-days: 7

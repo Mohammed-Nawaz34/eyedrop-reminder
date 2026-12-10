@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 set -e
 
-echo "=== [1/3] Configuring Project, Gradle, Manifest, and SingleTop LaunchMode ==="
+echo "========================================================"
+echo " Setting up Eye Drop Reminder - Part 1: Project & Config"
+echo "========================================================"
+
+mkdir -p app/src/main/res/values
+mkdir -p app/src/main/res/mipmap-hdpi
+mkdir -p app/src/main/res/mipmap-xhdpi
+mkdir -p app/src/main/res/mipmap-xxhdpi
+mkdir -p app/src/main/res/mipmap-xxxhdpi
 
 # 1. Root settings.gradle
-cat << 'EOF' > settings.gradle
+cat <<'EOF' > settings.gradle
 pluginManagement {
     repositories {
         google()
@@ -24,26 +32,26 @@ include ':app'
 EOF
 
 # 2. Root build.gradle
-cat << 'EOF' > build.gradle
-plugins {
-    id 'com.android.application' version '8.2.2' apply false
+cat <<'EOF' > build.gradle
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.2.2'
+    }
+}
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
 }
 EOF
 
-# 3. gradle.properties
-cat << 'EOF' > gradle.properties
-org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-android.useAndroidX=true
-android.nonTransitiveRClass=true
-EOF
-
-# 4. App directory layout
-mkdir -p app/src/main/res/values
-mkdir -p app/src/main/res/values-night
-mkdir -p app/src/main/java/com/example/eyedropreminder
-
-# 5. app/build.gradle
-cat << 'EOF' > app/build.gradle
+# 3. app/build.gradle (Configured with Production Release Signing)
+cat <<'EOF' > app/build.gradle
 plugins {
     id 'com.android.application'
 }
@@ -54,18 +62,38 @@ android {
 
     defaultConfig {
         applicationId "com.example.eyedropreminder"
-        minSdk 21
+        minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 3
+        versionName "1.0.3"
+
+        testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file("../release.keystore")
+            storePassword "EyeDropSafeKey2025"
+            keyAlias "eyedropkey"
+            keyPassword "EyeDropSafeKey2025"
+            v1SigningEnabled true
+            v2SigningEnabled true
+        }
     }
 
     buildTypes {
         release {
+            signingConfig signingConfigs.release
             minifyEnabled false
+            debuggable false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        debug {
+            signingConfig signingConfigs.release
+            debuggable true
+        }
     }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
@@ -73,17 +101,42 @@ android {
 }
 
 dependencies {
-    // Pure offline native Android SDK
+    // Pure framework APIs only - keeps APK ultra-lightweight and clean
 }
 EOF
 
-# 6. AndroidManifest.xml (with singleTop launch mode for instant notification response)
-cat << 'EOF' > app/src/main/AndroidManifest.xml
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+# 4. Proguard Rules
+cat <<'EOF' > app/proguard-rules.pro
+-keep class com.example.eyedropreminder.** { *; }
+EOF
 
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+# 5. Strings & App Metadata
+cat <<'EOF' > app/src/main/res/values/strings.xml
+<resources>
+    <string name="app_name">Eye Drop Recovery</string>
+</resources>
+EOF
+
+# 6. High-Contrast Styles
+cat <<'EOF' > app/src/main/res/values/styles.xml
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">?android:attr/colorBackground</item>
+    </style>
+</resources>
+EOF
+
+# 7. AndroidManifest.xml
+cat <<'EOF' > app/src/main/AndroidManifest.xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.eyedropreminder">
+
+    <!-- Bulletproof Alarm Permissions -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -94,16 +147,16 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
     <application
         android:allowBackup="true"
         android:icon="@android:drawable/ic_popup_reminder"
-        android:label="EyeDrop Recovery"
+        android:label="@string/app_name"
         android:roundIcon="@android:drawable/ic_popup_reminder"
         android:supportsRtl="true"
-        android:theme="@style/Theme.EyeDropReminder">
+        android:theme="@style/AppTheme">
 
         <activity
             android:name=".MainActivity"
-            android:exported="true"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|uiMode">
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -133,9 +186,6 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
 
@@ -143,28 +193,8 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
 </manifest>
 EOF
 
-# 7. Light Theme (styles.xml)
-cat << 'EOF' > app/src/main/res/values/styles.xml
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.EyeDropReminder" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#D81B60</item>
-        <item name="android:windowBackground">#F5F5F7</item>
-        <item name="android:navigationBarColor">#FFFFFF</item>
-    </style>
-</resources>
-EOF
+chmod +x .github/workflows/setup_project.sh
 
-# 8. Dark Theme (values-night/styles.xml)
-cat << 'EOF' > app/src/main/res/values-night/styles.xml
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.EyeDropReminder" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#121212</item>
-        <item name="android:windowBackground">#121212</item>
-        <item name="android:navigationBarColor">#1E1E1E</item>
-    </style>
-</resources>
-EOF
-
-echo "Step 1 completed successfully."
+echo "========================================================"
+echo " Part 1 Setup Complete! Release Signing Configured."
+echo "========================================================"
