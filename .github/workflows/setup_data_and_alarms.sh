@@ -2,227 +2,14 @@
 set -e
 
 echo "========================================================"
-echo " Setting up Eye Drop Reminder - Part 1: Project & Config"
-echo "========================================================"
-
-mkdir -p app/src/main/res/values
-mkdir -p app/src/main/res/drawable
-mkdir -p app/src/main/res/mipmap-hdpi
-mkdir -p app/src/main/res/mipmap-mdpi
-mkdir -p app/src/main/res/mipmap-xhdpi
-mkdir -p app/src/main/res/mipmap-xxhdpi
-mkdir -p app/src/main/res/mipmap-xxxhdpi
-
-# 1. settings.gradle
-cat << 'EOF' > settings.gradle
-pluginManagement {
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
-}
-dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
-rootProject.name = "EyeDropReminder"
-include ':app'
-EOF
-
-# 2. root build.gradle
-cat << 'EOF' > build.gradle
-buildscript {
-    repositories {
-        google()
-        mavenCentral()
-    }
-    dependencies {
-        classpath 'com.android.tools.build:gradle:8.2.2'
-    }
-}
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
-task clean(type: Delete) {
-    delete rootProject.buildDir
-}
-EOF
-
-# 3. app/build.gradle
-cat << 'EOF' > app/build.gradle
-plugins {
-    id 'com.android.application'
-}
-
-android {
-    namespace 'com.example.eyedropreminder'
-    compileSdk 34
-
-    defaultConfig {
-        applicationId "com.example.eyedropreminder"
-        minSdk 24
-        targetSdk 34
-        versionCode 1
-        versionName "1.0"
-    }
-
-    signingConfigs {
-        release {
-            storeFile file("release.keystore")
-            storePassword "EyeDropSafeKey2025"
-            keyAlias "eyedropkey"
-            keyPassword "EyeDropSafeKey2025"
-            v1SigningEnabled true
-            v2SigningEnabled true
-        }
-    }
-
-    buildTypes {
-        release {
-            signingConfig signingConfigs.release
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-        }
-        debug {
-            signingConfig signingConfigs.release
-        }
-    }
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-}
-
-dependencies {
-    implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'com.google.android.material:material:1.11.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
-    implementation 'androidx.cardview:cardview:1.0.0'
-    implementation 'androidx.core:core:1.12.0'
-}
-EOF
-
-# 4. AndroidManifest.xml
-cat << 'EOF' > app/src/main/AndroidManifest.xml
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.example.eyedropreminder">
-
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-
-    <application
-        android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
-        android:label="Eye Drop Recovery"
-        android:roundIcon="@mipmap/ic_launcher"
-        android:supportsRtl="true"
-        android:theme="@style/Theme.EyeDropReminder">
-
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:launchMode="singleTop">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <service
-            android:name=".AlarmSoundService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
-
-        <receiver
-            android:name=".AlarmReceiver"
-            android:exported="false" />
-
-        <receiver
-            android:name=".NotificationActionReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.example.eyedropreminder.ACTION_MARK_TAKEN" />
-                <action android:name="com.example.eyedropreminder.ACTION_SILENCE" />
-                <action android:name="com.example.eyedropreminder.ACTION_DISMISS" />
-            </intent-filter>
-        </receiver>
-
-        <receiver
-            android:name=".BootReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-            </intent-filter>
-        </receiver>
-
-    </application>
-</manifest>
-EOF
-
-# 5. styles.xml & colors.xml
-cat << 'EOF' > app/src/main/res/values/styles.xml
-<resources>
-    <style name="Theme.EyeDropReminder" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">#1565C0</item>
-        <item name="colorPrimaryVariant">#0D47A1</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorSecondary">#D81B60</item>
-        <item name="colorSecondaryVariant">#AD1457</item>
-        <item name="colorOnSecondary">#FFFFFF</item>
-    </style>
-</resources>
-EOF
-
-cat << 'EOF' > app/src/main/res/values/colors.xml
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="primary">#1565C0</color>
-    <color name="pink_left">#D81B60</color>
-    <color name="green_right">#2E7D32</color>
-    <color name="white">#FFFFFF</color>
-</resources>
-EOF
-
-echo "========================================================"
-echo " Part 1 Setup Complete! Gradle & Manifest Synchronized. "
-echo "========================================================"
-```
-
----
-
-### Step 2: Update `.github/workflows/setup_data_and_alarms.sh`
-
-Go to `.github/workflows/setup_data_and_alarms.sh` on GitHub, click the ✏️ pencil icon, select all content, delete it, and paste this exact script:
-
-```bash
-#!/usr/bin/env bash
-set -e
-
-echo "========================================================"
 echo " Setting up Eye Drop Reminder - Part 2: Data & Alarms   "
 echo "========================================================"
 
 PACKAGE_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$PACKAGE_DIR"
 
-# Ensure androidx.core:core:1.12.0 is in app/build.gradle
-if ! grep -q "androidx.core:core" app/build.gradle; then
+# Ensure androidx.core is present in app/build.gradle
+if [ -f app/build.gradle ] && ! grep -q "androidx.core:core" app/build.gradle; then
     sed -i "/dependencies {/a \    implementation 'androidx.core:core:1.12.0'" app/build.gradle
 fi
 
@@ -402,9 +189,9 @@ import java.util.List;
 public class Medication {
     private long id;
     private String name;
-    private String eye; // "LEFT" or "RIGHT"
-    private String type; // "FIXED" or "TAPERING"
-    private String startDate; // "yyyy-MM-dd"
+    private String eye;
+    private String type;
+    private String startDate;
     private int durationDays;
     private int dropsPerDay;
     private List<Integer> timeList = new ArrayList<>();
@@ -548,14 +335,14 @@ public class DailyReminderItem implements Comparable<DailyReminderItem> {
     private long medicationId;
     private long phaseId;
     private String medicationName;
-    private String eye; // "LEFT" or "RIGHT"
+    private String eye;
     private int scheduledMinute;
     private int actualTriggerMinute;
     private int doseIndex;
     private int totalDoses;
     private int dayNumber;
     private int totalDays;
-    private String status; // "TAKEN", "MISSED", "UPCOMING"
+    private String status;
     private long logId;
     private long takenTimestamp;
     private int delayMinutes;
@@ -582,7 +369,6 @@ public class DailyReminderItem implements Comparable<DailyReminderItem> {
     public int getActualTriggerMinute() { return actualTriggerMinute; }
     public void setActualTriggerMinute(int actualTriggerMinute) { this.actualTriggerMinute = actualTriggerMinute; }
 
-    // Backward compatibility aliases
     public int getStaggeredMinute() { return actualTriggerMinute; }
     public void setStaggeredMinute(int min) { this.actualTriggerMinute = min; }
 
@@ -1221,7 +1007,6 @@ import java.util.List;
 public class AlarmReceiver extends BroadcastReceiver {
     public static final String CHANNEL_ID = "eyedrop_dose_reminder_channel";
 
-    // Intent extras constants for compatibility
     public static final String EXTRA_EYE = "eye";
     public static final String EXTRA_MED_ID = "med_id";
     public static final String EXTRA_MED_NAME = "med_name";
@@ -1469,11 +1254,13 @@ echo " Part 2 Setup Complete! Start & End Date logic active.  "
 echo "========================================================"
 ```
 
+4. Click **Commit changes...** at the top right and commit to main.
+
 ---
 
-### Step 3: Update `.github/workflows/setup_ui_main.sh`
+### Step 2: Verify `.github/workflows/setup_ui_main.sh`
 
-Go to `.github/workflows/setup_ui_main.sh` on GitHub, click the ✏️ pencil icon, select all content, delete it, and paste this exact script:
+Double check that `.github/workflows/setup_ui_main.sh` contains the updated UI script. If not, open it, click ✏️, replace its contents with the block below, and commit:
 
 ```bash
 #!/usr/bin/env bash
