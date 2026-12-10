@@ -38,8 +38,13 @@ jobs:
           echo "Running Part 3: UI Layouts & MainActivity..."
           bash .github/workflows/setup_ui_main.sh
 
-      - name: Grant Execute Permission to Gradlew
-        run: chmod +x gradlew
+      - name: Ensure Gradle Wrapper Exists
+        run: |
+          if [ ! -f "./gradlew" ]; then
+            echo "gradlew not found in repository. Generating Gradle 8.2 wrapper..."
+            gradle wrapper --gradle-version 8.2
+          fi
+          chmod +x gradlew
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug --stacktrace
