@@ -94,13 +94,38 @@ public class DateUtils {
     public static List<Integer> generateDoseTimes(int dropsPerDay, int startMinute, int intervalMinutes) {
         List<Integer> list = new ArrayList<>();
         if (dropsPerDay <= 0) dropsPerDay = 1;
+        if (dropsPerDay == 1) {
+            list.add(((startMinute % 1440) + 1440) % 1440);
+            return list;
+        }
         if (intervalMinutes <= 0) {
-            intervalMinutes = Math.max(60, (14 * 60) / Math.max(1, dropsPerDay - 1));
+            intervalMinutes = Math.max(60, (12 * 60) / (dropsPerDay - 1));
         }
         int currentMinute = startMinute;
         for (int i = 0; i < dropsPerDay; i++) {
-            list.add(currentMinute % 1440);
+            list.add(((currentMinute % 1440) + 1440) % 1440);
             currentMinute += intervalMinutes;
+        }
+        return list;
+    }
+
+    public static List<Integer> generateSpreadDoseTimes(int dropsPerDay, int startMinute, int endMinute) {
+        List<Integer> list = new ArrayList<>();
+        if (dropsPerDay <= 0) dropsPerDay = 1;
+        int normStart = ((startMinute % 1440) + 1440) % 1440;
+        if (dropsPerDay == 1) {
+            list.add(normStart);
+            return list;
+        }
+        int normEnd = ((endMinute % 1440) + 1440) % 1440;
+        int span = normEnd - normStart;
+        if (span <= 0) {
+            span += 1440;
+        }
+        double step = (double) span / (dropsPerDay - 1);
+        for (int i = 0; i < dropsPerDay; i++) {
+            int min = (int) Math.round(normStart + (i * step));
+            list.add(((min % 1440) + 1440) % 1440);
         }
         return list;
     }
@@ -126,6 +151,35 @@ public class DateUtils {
         }
         return list;
     }
+
+    public static List<Integer> hoursCsvToMinutes(String hoursCsv) {
+        List<Integer> list = new ArrayList<>();
+        if (hoursCsv == null || hoursCsv.trim().isEmpty()) return list;
+        String[] parts = hoursCsv.split(",");
+        for (String p : parts) {
+            try {
+                double hrs = Double.parseDouble(p.trim());
+                list.add((int) Math.round(hrs * 60.0));
+            } catch (Exception ignored) {}
+        }
+        return list;
+    }
+
+    public static String minutesCsvToHoursCsv(String minutesCsv) {
+        List<Integer> mins = csvToMinutes(minutesCsv);
+        if (mins.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < mins.size(); i++) {
+            double hrs = mins.get(i) / 60.0;
+            if (Math.abs(hrs - Math.round(hrs)) < 0.01) {
+                sb.append((int) Math.round(hrs));
+            } else {
+                sb.append(String.format(Locale.US, "%.1f", hrs));
+            }
+            if (i < mins.size() - 1) sb.append(",");
+        }
+        return sb.toString();
+    }
 }
 EOF
 
@@ -150,10 +204,12 @@ public class Medication {
     private String endDate;
     private int totalDays;
     private int frequencyPerDay;
-    private int startMinute = 480;
+    private int startMinute = 540;   // 9:00 AM
+    private int endMinute = 1260;    // 9:00 PM
     private int intervalMinutes = 240;
     private String doseTimesCsv;
     private String weeklyTaperCsv;
+    private String weeklyIntervalsCsv; // Optional custom interval in minutes per week
     private int staggerDelayMinutes = 5;
     private String capColorName = "Pink Cap";
     private String capColorHex = "#EC4899";
@@ -188,6 +244,9 @@ public class Medication {
     public int getStartMinute() { return startMinute; }
     public void setStartMinute(int startMinute) { this.startMinute = startMinute; }
 
+    public int getEndMinute() { return endMinute; }
+    public void setEndMinute(int endMinute) { this.endMinute = endMinute; }
+
     public int getIntervalMinutes() { return intervalMinutes; }
     public void setIntervalMinutes(int intervalMinutes) { this.intervalMinutes = intervalMinutes; }
 
@@ -196,6 +255,9 @@ public class Medication {
 
     public String getWeeklyTaperCsv() { return weeklyTaperCsv; }
     public void setWeeklyTaperCsv(String weeklyTaperCsv) { this.weeklyTaperCsv = weeklyTaperCsv; }
+
+    public String getWeeklyIntervalsCsv() { return weeklyIntervalsCsv; }
+    public void setWeeklyIntervalsCsv(String weeklyIntervalsCsv) { this.weeklyIntervalsCsv = weeklyIntervalsCsv; }
 
     public int getStaggerDelayMinutes() { return staggerDelayMinutes; }
     public void setStaggerDelayMinutes(int staggerDelayMinutes) { this.staggerDelayMinutes = staggerDelayMinutes; }
@@ -213,15 +275,22 @@ public class Medication {
         return DateUtils.csvToMinutes(weeklyTaperCsv);
     }
 
+    public List<Integer> getWeeklyIntervalsList() {
+        return DateUtils.csvToMinutes(weeklyIntervalsCsv);
+    }
+
+    public int getWeekIndexForDay(int dayNumber) {
+        List<Integer> weeks = getWeeklyTaperList();
+        if (weeks.isEmpty()) return 0;
+        int weekIndex = Math.max(0, (dayNumber - 1) / 7);
+        return Math.min(weekIndex, weeks.size() - 1);
+    }
+
     public int getEffectiveFrequencyForDay(int dayNumber) {
         if (TYPE_TAPER.equalsIgnoreCase(scheduleType)) {
             List<Integer> weeks = getWeeklyTaperList();
             if (!weeks.isEmpty()) {
-                int weekIndex = Math.max(0, (dayNumber - 1) / 7);
-                if (weekIndex >= weeks.size()) {
-                    weekIndex = weeks.size() - 1;
-                }
-                return Math.max(1, weeks.get(weekIndex));
+                return Math.max(1, weeks.get(getWeekIndexForDay(dayNumber)));
             }
         }
         return Math.max(1, frequencyPerDay);
@@ -229,11 +298,18 @@ public class Medication {
 
     public List<Integer> getEffectiveDoseTimesForDay(int dayNumber) {
         int dropsToday = getEffectiveFrequencyForDay(dayNumber);
-        if (!TYPE_TAPER.equalsIgnoreCase(scheduleType)) {
-            List<Integer> saved = DateUtils.csvToMinutes(doseTimesCsv);
-            if (saved != null && saved.size() == dropsToday) {
-                return saved;
+        if (TYPE_TAPER.equalsIgnoreCase(scheduleType)) {
+            int weekIdx = getWeekIndexForDay(dayNumber);
+            List<Integer> customIntervals = getWeeklyIntervalsList();
+            if (!customIntervals.isEmpty() && weekIdx < customIntervals.size() && customIntervals.get(weekIdx) > 0) {
+                return DateUtils.generateDoseTimes(dropsToday, startMinute, customIntervals.get(weekIdx));
             }
+            return DateUtils.generateSpreadDoseTimes(dropsToday, startMinute, endMinute);
+        }
+
+        List<Integer> saved = DateUtils.csvToMinutes(doseTimesCsv);
+        if (saved != null && saved.size() == dropsToday) {
+            return saved;
         }
         int effectiveInterval = intervalMinutes;
         if (dropsToday > 1 && (startMinute + (dropsToday - 1) * effectiveInterval) > 1380) {
@@ -363,7 +439,7 @@ import java.util.Map;
 
 public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String DATABASE_NAME = "eyedrop_recovery_v7.db";
-    private static final int DATABASE_VERSION = 7;
+    private static final int DATABASE_VERSION = 8;
     private static DatabaseHelper instance;
 
     public static synchronized DatabaseHelper getInstance(Context context) {
@@ -388,10 +464,12 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "end_date TEXT NOT NULL," +
                 "total_days INTEGER NOT NULL DEFAULT 14," +
                 "frequency_per_day INTEGER NOT NULL DEFAULT 3," +
-                "start_minute INTEGER NOT NULL DEFAULT 480," +
+                "start_minute INTEGER NOT NULL DEFAULT 540," +
+                "end_minute INTEGER NOT NULL DEFAULT 1260," +
                 "interval_minutes INTEGER NOT NULL DEFAULT 240," +
                 "dose_times_csv TEXT," +
                 "weekly_taper_csv TEXT," +
+                "weekly_intervals_csv TEXT," +
                 "stagger_delay_minutes INTEGER NOT NULL DEFAULT 5," +
                 "cap_color_name TEXT DEFAULT 'Pink Cap'," +
                 "cap_color_hex TEXT DEFAULT '#EC4899'," +
@@ -422,10 +500,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        db.execSQL("DROP TABLE IF EXISTS dose_time_overrides");
-        db.execSQL("DROP TABLE IF EXISTS daily_logs");
-        db.execSQL("DROP TABLE IF EXISTS medications");
-        onCreate(db);
+        if (oldVersion < 8) {
+            try {
+                db.execSQL("ALTER TABLE medications ADD COLUMN end_minute INTEGER NOT NULL DEFAULT 1260");
+            } catch (Exception ignored) {}
+            try {
+                db.execSQL("ALTER TABLE medications ADD COLUMN weekly_intervals_csv TEXT");
+            } catch (Exception ignored) {}
+        }
     }
 
     private void seedDefaultMedications(SQLiteDatabase db) {
@@ -439,9 +521,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         pred.put("end_date", DateUtils.addDays(today, 41));
         pred.put("total_days", 42);
         pred.put("frequency_per_day", 6);
-        pred.put("start_minute", 480);
-        pred.put("interval_minutes", 150);
+        pred.put("start_minute", 540);  // 9:00 AM
+        pred.put("end_minute", 1260);   // 9:00 PM
+        pred.put("interval_minutes", 144);
         pred.put("weekly_taper_csv", "6,5,4,3,2,1");
+        pred.put("weekly_intervals_csv", "");
         pred.put("stagger_delay_minutes", 5);
         pred.put("cap_color_name", "Pink Cap");
         pred.put("cap_color_hex", "#EC4899");
@@ -457,9 +541,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         tears.put("end_date", DateUtils.addDays(today, 29));
         tears.put("total_days", 30);
         tears.put("frequency_per_day", 3);
-        tears.put("start_minute", 480);
-        tears.put("interval_minutes", 300);
-        tears.put("dose_times_csv", "480,780,1080");
+        tears.put("start_minute", 540);
+        tears.put("end_minute", 1260);
+        tears.put("interval_minutes", 360);
+        tears.put("dose_times_csv", "540,900,1260");
         tears.put("stagger_delay_minutes", 5);
         tears.put("cap_color_name", "White Cap");
         tears.put("cap_color_hex", "#E2E8F0");
@@ -491,9 +576,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         cv.put("total_days", med.getTotalDays());
         cv.put("frequency_per_day", med.getFrequencyPerDay());
         cv.put("start_minute", med.getStartMinute());
+        cv.put("end_minute", med.getEndMinute());
         cv.put("interval_minutes", med.getIntervalMinutes());
         cv.put("dose_times_csv", med.getDoseTimesCsv());
         cv.put("weekly_taper_csv", med.getWeeklyTaperCsv());
+        cv.put("weekly_intervals_csv", med.getWeeklyIntervalsCsv());
         cv.put("stagger_delay_minutes", med.getStaggerDelayMinutes());
         cv.put("cap_color_name", med.getCapColorName());
         cv.put("cap_color_hex", med.getCapColorHex());
@@ -555,9 +642,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         m.setTotalDays(c.getInt(c.getColumnIndexOrThrow("total_days")));
         m.setFrequencyPerDay(c.getInt(c.getColumnIndexOrThrow("frequency_per_day")));
         m.setStartMinute(c.getInt(c.getColumnIndexOrThrow("start_minute")));
+        int endIdx = c.getColumnIndex("end_minute");
+        m.setEndMinute(endIdx >= 0 ? c.getInt(endIdx) : 1260);
         m.setIntervalMinutes(c.getInt(c.getColumnIndexOrThrow("interval_minutes")));
         m.setDoseTimesCsv(c.getString(c.getColumnIndexOrThrow("dose_times_csv")));
         m.setWeeklyTaperCsv(c.getString(c.getColumnIndexOrThrow("weekly_taper_csv")));
+        int wIntIdx = c.getColumnIndex("weekly_intervals_csv");
+        m.setWeeklyIntervalsCsv(wIntIdx >= 0 ? c.getString(wIntIdx) : "");
         m.setStaggerDelayMinutes(c.getInt(c.getColumnIndexOrThrow("stagger_delay_minutes")));
         m.setCapColorName(c.getString(c.getColumnIndexOrThrow("cap_color_name")));
         m.setCapColorHex(c.getString(c.getColumnIndexOrThrow("cap_color_hex")));
@@ -846,7 +937,7 @@ public class AlarmSoundService extends Service {
 }
 EOF
 
-# 6. AlarmReceiver.java (No SmsManager; uses standard share intent on missed dose)
+# 6. AlarmReceiver.java
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmReceiver.java
 package com.example.eyedropreminder;
 

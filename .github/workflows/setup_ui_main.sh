@@ -39,7 +39,7 @@ cat << 'EOF' > app/src/main/res/layout/activity_alarm.xml
         android:id="@+id/tvAlarmTime"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="8:00 AM"
+        android:text="9:00 AM"
         android:textColor="#FFFFFF"
         android:textSize="54sp"
         android:textStyle="bold"
@@ -472,7 +472,7 @@ cat << 'EOF' > app/src/main/res/layout/activity_main.xml
                         android:id="@+id/tvHeroTime"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="8:00 AM"
+                        android:text="9:00 AM"
                         android:textColor="#FFFFFF"
                         android:textSize="38sp"
                         android:textStyle="bold"
@@ -777,8 +777,10 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CountDownTimer;
+import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -1469,9 +1471,15 @@ public class MainActivity extends AppCompatActivity {
             tvDates.setTypeface(null, android.graphics.Typeface.BOLD);
             row.addView(tvDates);
 
-            String schedDesc = Medication.TYPE_TAPER.equalsIgnoreCase(med.getScheduleType())
-                    ? "📉 Weekly Taper: " + med.getWeeklyTaperCsv().replace(",", " ➔ ") + " drops/day"
-                    : "⏱ Fixed: " + med.getFrequencyPerDay() + "x/day every " + (med.getIntervalMinutes() / 60) + "h";
+            String schedDesc;
+            if (Medication.TYPE_TAPER.equalsIgnoreCase(med.getScheduleType())) {
+                String modeInfo = (med.getWeeklyIntervalsCsv() != null && !med.getWeeklyIntervalsCsv().trim().isEmpty())
+                        ? "Custom intervals (" + DateUtils.minutesCsvToHoursCsv(med.getWeeklyIntervalsCsv()) + "h)"
+                        : "Auto-spread " + DateUtils.formatMinute(med.getStartMinute()) + " – " + DateUtils.formatMinute(med.getEndMinute());
+                schedDesc = "📉 Taper: " + med.getWeeklyTaperCsv().replace(",", " ➔ ") + " drops/day • " + modeInfo;
+            } else {
+                schedDesc = "⏱ Fixed: " + med.getFrequencyPerDay() + "x/day every " + (med.getIntervalMinutes() / 60) + "h";
+            }
 
             TextView tvProg = new TextView(this);
             tvProg.setText(schedDesc + " • Same-eye delay: " + med.getStaggerDelayMinutes() + " min");
@@ -1533,7 +1541,7 @@ public class MainActivity extends AppCompatActivity {
         startActivity(Intent.createChooser(shareIntent, "Send Report to Family / Caregiver"));
     }
 
-    private LinearLayout createPresetBoxRow(String[] labels, final String[] values, final EditText targetInput, final String initialVal) {
+    private LinearLayout createPresetBoxRow(String[] labels, final String[] values, final EditText targetInput, final String initialVal, final Runnable onSelectCallback) {
         LinearLayout boxRow = new LinearLayout(this);
         boxRow.setOrientation(LinearLayout.HORIZONTAL);
         boxRow.setPadding(0, 6, 0, 8);
@@ -1568,6 +1576,7 @@ public class MainActivity extends AppCompatActivity {
                         targetInput.setText(val);
                         targetInput.setVisibility(View.GONE);
                     }
+                    if (onSelectCallback != null) onSelectCallback.run();
                 }
             });
             buttons.add(btn);
@@ -1632,7 +1641,8 @@ public class MainActivity extends AppCompatActivity {
 
         final Calendar cal = Calendar.getInstance();
         final String[] startDateHolder = {existingMed != null ? existingMed.getStartDate() : DateUtils.getTodayDateStr()};
-        final int[] startMinHolder = {existingMed != null ? existingMed.getStartMinute() : 480};
+        final int[] startMinHolder = {existingMed != null ? existingMed.getStartMinute() : 540}; // 9:00 AM
+        final int[] endMinHolder = {existingMed != null ? existingMed.getEndMinute() : 1260};   // 9:00 PM
 
         final Button btnStartDate = new Button(this);
         btnStartDate.setText("📅 Start Date: " + startDateHolder[0]);
@@ -1641,6 +1651,233 @@ public class MainActivity extends AppCompatActivity {
         final Button btnStartTime = new Button(this);
         btnStartTime.setText("⏰ First Dose Time: " + DateUtils.formatMinute(startMinHolder[0]));
         layout.addView(btnStartTime);
+
+        TextView tvModeTitle = new TextView(this);
+        tvModeTitle.setText("SCHEDULE TYPE:");
+        tvModeTitle.setTextSize(12);
+        tvModeTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvModeTitle.setPadding(0, 12, 0, 4);
+        layout.addView(tvModeTitle);
+
+        final RadioGroup rgMode = new RadioGroup(this);
+        rgMode.setOrientation(RadioGroup.HORIZONTAL);
+        final RadioButton rbFixed = new RadioButton(this);
+        rbFixed.setText("Fixed Daily");
+        final RadioButton rbTaper = new RadioButton(this);
+        rbTaper.setText("Weekly Taper");
+        rgMode.addView(rbFixed);
+        rgMode.addView(rbTaper);
+        layout.addView(rgMode);
+
+        // FIXED DAILY LAYOUT
+        final LinearLayout layoutFixed = new LinearLayout(this);
+        layoutFixed.setOrientation(LinearLayout.VERTICAL);
+
+        TextView tvDaysLbl = new TextView(this);
+        tvDaysLbl.setText("TOTAL DAYS (Tap a box or enter manually):");
+        tvDaysLbl.setTextSize(11);
+        tvDaysLbl.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvDaysLbl.setPadding(0, 8, 0, 2);
+        layoutFixed.addView(tvDaysLbl);
+
+        final EditText etDays = new EditText(this);
+        etDays.setHint("Enter total days (e.g. 14)");
+        etDays.setInputType(InputType.TYPE_CLASS_NUMBER);
+        if (existingMed != null) etDays.setText(String.valueOf(existingMed.getTotalDays()));
+        layoutFixed.addView(createPresetBoxRow(
+                new String[]{"7d", "14d", "21d", "30d", "42d"},
+                new String[]{"7", "14", "21", "30", "42"},
+                etDays,
+                existingMed != null ? String.valueOf(existingMed.getTotalDays()) : "",
+                null
+        ));
+        layoutFixed.addView(etDays);
+
+        TextView tvFreqLbl = new TextView(this);
+        tvFreqLbl.setText("DROPS PER DAY:");
+        tvFreqLbl.setTextSize(11);
+        tvFreqLbl.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvFreqLbl.setPadding(0, 8, 0, 2);
+        layoutFixed.addView(tvFreqLbl);
+
+        final EditText etFreq = new EditText(this);
+        etFreq.setHint("Enter drops per day");
+        etFreq.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etFreq.setVisibility(View.GONE);
+        String initFreq = existingMed != null ? String.valueOf(existingMed.getFrequencyPerDay()) : "3";
+        etFreq.setText(initFreq);
+        layoutFixed.addView(createPresetBoxRow(
+                new String[]{"1", "2", "3", "4", "5", "Manual"},
+                new String[]{"1", "2", "3", "4", "5", "MANUAL"},
+                etFreq,
+                initFreq,
+                null
+        ));
+        layoutFixed.addView(etFreq);
+
+        TextView tvHoursLbl = new TextView(this);
+        tvHoursLbl.setText("HOURS BETWEEN DROPS:");
+        tvHoursLbl.setTextSize(11);
+        tvHoursLbl.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvHoursLbl.setPadding(0, 8, 0, 2);
+        layoutFixed.addView(tvHoursLbl);
+
+        final EditText etIntervalHours = new EditText(this);
+        etIntervalHours.setHint("Enter hours between drops");
+        etIntervalHours.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etIntervalHours.setVisibility(View.GONE);
+        String initHours = existingMed != null ? String.valueOf(Math.max(1, existingMed.getIntervalMinutes() / 60)) : "4";
+        etIntervalHours.setText(initHours);
+        layoutFixed.addView(createPresetBoxRow(
+                new String[]{"1h", "2h", "3h", "4h", "5h", "Manual"},
+                new String[]{"1", "2", "3", "4", "5", "MANUAL"},
+                etIntervalHours,
+                initHours,
+                null
+        ));
+        layoutFixed.addView(etIntervalHours);
+
+        layout.addView(layoutFixed);
+
+        // WEEKLY TAPER LAYOUT (WITH AUTO-SPREAD END TIME OR CUSTOM WEEKLY INTERVALS + LIVE PREVIEW)
+        final LinearLayout layoutTaper = new LinearLayout(this);
+        layoutTaper.setOrientation(LinearLayout.VERTICAL);
+        layoutTaper.setVisibility(View.GONE);
+
+        TextView tvTaperLbl = new TextView(this);
+        tvTaperLbl.setText("WEEKLY TAPER STEP-DOWN (Drops per day each week):");
+        tvTaperLbl.setTextSize(11);
+        tvTaperLbl.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvTaperLbl.setPadding(0, 8, 0, 2);
+        layoutTaper.addView(tvTaperLbl);
+
+        final EditText etTaperCsv = new EditText(this);
+        etTaperCsv.setHint("e.g. 6,5,4,3,2,1");
+        etTaperCsv.setVisibility(View.GONE);
+        String initTaper = (existingMed != null && existingMed.getWeeklyTaperCsv() != null && !existingMed.getWeeklyTaperCsv().isEmpty())
+                ? existingMed.getWeeklyTaperCsv() : "6,5,4,3,2,1";
+        etTaperCsv.setText(initTaper);
+
+        TextView tvTaperSpacingTitle = new TextView(this);
+        tvTaperSpacingTitle.setText("HOW SHOULD INTERVALS WIDEN AS DROPS REDUCE?");
+        tvTaperSpacingTitle.setTextSize(11);
+        tvTaperSpacingTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvTaperSpacingTitle.setPadding(0, 10, 0, 2);
+
+        final RadioGroup rgTaperSpacing = new RadioGroup(this);
+        rgTaperSpacing.setOrientation(RadioGroup.VERTICAL);
+        final RadioButton rbAutoSpread = new RadioButton(this);
+        rbAutoSpread.setText("Auto-Spread between First & Last Dose Time");
+        final RadioButton rbCustomWeeklyInt = new RadioButton(this);
+        rbCustomWeeklyInt.setText("Set Custom Hours Interval for Each Week");
+        rgTaperSpacing.addView(rbAutoSpread);
+        rgTaperSpacing.addView(rbCustomWeeklyInt);
+
+        final Button btnEndTime = new Button(this);
+        btnEndTime.setText("🌙 Last Dose Time (Day End): " + DateUtils.formatMinute(endMinHolder[0]));
+
+        final LinearLayout layoutCustomWeeklyInt = new LinearLayout(this);
+        layoutCustomWeeklyInt.setOrientation(LinearLayout.VERTICAL);
+        layoutCustomWeeklyInt.setVisibility(View.GONE);
+
+        TextView tvCustomIntHint = new TextView(this);
+        tvCustomIntHint.setText("HOURS BETWEEN DROPS EACH WEEK (e.g. 2, 2.5, 3, 6, 12, 0):");
+        tvCustomIntHint.setTextSize(11);
+        tvCustomIntHint.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvCustomIntHint.setPadding(0, 6, 0, 2);
+        layoutCustomWeeklyInt.addView(tvCustomIntHint);
+
+        final EditText etWeeklyIntervalsHours = new EditText(this);
+        etWeeklyIntervalsHours.setHint("e.g. 2,2.5,3,6,12,0");
+        String initCustomHrs = (existingMed != null && existingMed.getWeeklyIntervalsCsv() != null && !existingMed.getWeeklyIntervalsCsv().isEmpty())
+                ? DateUtils.minutesCsvToHoursCsv(existingMed.getWeeklyIntervalsCsv()) : "2,2.5,3,6,12,0";
+        etWeeklyIntervalsHours.setText(initCustomHrs);
+        layoutCustomWeeklyInt.addView(etWeeklyIntervalsHours);
+
+        // Live Week-by-Week Schedule Preview
+        final TextView tvTaperPreview = new TextView(this);
+        tvTaperPreview.setTextSize(12);
+        tvTaperPreview.setTextColor(Color.parseColor("#E2E8F0"));
+        tvTaperPreview.setBackgroundColor(Color.parseColor("#1E293B"));
+        tvTaperPreview.setPadding(16, 12, 16, 12);
+        LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        prevLp.setMargins(0, 10, 0, 6);
+        tvTaperPreview.setLayoutParams(prevLp);
+
+        final Runnable updateTaperPreview = new Runnable() {
+            @Override
+            public void run() {
+                List<Integer> weeks = DateUtils.csvToMinutes(etTaperCsv.getText().toString().trim());
+                if (weeks.isEmpty()) weeks = DateUtils.csvToMinutes("6,5,4,3,2,1");
+                List<Integer> customMins = rbCustomWeeklyInt.isChecked()
+                        ? DateUtils.hoursCsvToMinutes(etWeeklyIntervalsHours.getText().toString().trim())
+                        : new ArrayList<Integer>();
+
+                StringBuilder sb = new StringBuilder("📋 WEEKLY TIMING PREVIEW:\n");
+                for (int w = 0; w < weeks.size(); w++) {
+                    int drops = Math.max(1, weeks.get(w));
+                    List<Integer> times;
+                    if (!customMins.isEmpty() && w < customMins.size() && customMins.get(w) > 0) {
+                        times = DateUtils.generateDoseTimes(drops, startMinHolder[0], customMins.get(w));
+                    } else {
+                        times = DateUtils.generateSpreadDoseTimes(drops, startMinHolder[0], endMinHolder[0]);
+                    }
+                    sb.append("• Wk ").append(w + 1).append(" (").append(drops).append("x): ");
+                    for (int t = 0; t < times.size(); t++) {
+                        sb.append(DateUtils.formatMinute(times.get(t)));
+                        if (t < times.size() - 1) sb.append(", ");
+                    }
+                    if (w < weeks.size() - 1) sb.append("\n");
+                }
+                tvTaperPreview.setText(sb.toString());
+            }
+        };
+
+        layoutTaper.addView(createPresetBoxRow(
+                new String[]{"6-5-4-3-2-1", "4-3-2-1", "3-2-1", "Manual"},
+                new String[]{"6,5,4,3,2,1", "4,3,2,1", "3,2,1", "MANUAL"},
+                etTaperCsv,
+                initTaper,
+                updateTaperPreview
+        ));
+        layoutTaper.addView(etTaperCsv);
+        layoutTaper.addView(tvTaperSpacingTitle);
+        layoutTaper.addView(rgTaperSpacing);
+        layoutTaper.addView(btnEndTime);
+        layoutTaper.addView(layoutCustomWeeklyInt);
+        layoutTaper.addView(tvTaperPreview);
+
+        boolean hasCustomInt = existingMed != null && existingMed.getWeeklyIntervalsCsv() != null && !existingMed.getWeeklyIntervalsCsv().trim().isEmpty();
+        if (hasCustomInt) {
+            rbCustomWeeklyInt.setChecked(true);
+            btnEndTime.setVisibility(View.GONE);
+            layoutCustomWeeklyInt.setVisibility(View.VISIBLE);
+        } else {
+            rbAutoSpread.setChecked(true);
+            btnEndTime.setVisibility(View.VISIBLE);
+            layoutCustomWeeklyInt.setVisibility(View.GONE);
+        }
+
+        rgTaperSpacing.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                boolean custom = (checkedId == rbCustomWeeklyInt.getId());
+                btnEndTime.setVisibility(custom ? View.GONE : View.VISIBLE);
+                layoutCustomWeeklyInt.setVisibility(custom ? View.VISIBLE : View.GONE);
+                updateTaperPreview.run();
+            }
+        });
+
+        TextWatcher previewWatcher = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) { updateTaperPreview.run(); }
+        };
+        etTaperCsv.addTextChangedListener(previewWatcher);
+        etWeeklyIntervalsHours.addTextChangedListener(previewWatcher);
+
+        layout.addView(layoutTaper);
 
         btnStartDate.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1667,121 +1904,25 @@ public class MainActivity extends AppCompatActivity {
                     public void onTimeSet(TimePicker view, int hourOfDay, int minute) {
                         startMinHolder[0] = hourOfDay * 60 + minute;
                         btnStartTime.setText("⏰ First Dose Time: " + DateUtils.formatMinute(startMinHolder[0]));
+                        updateTaperPreview.run();
                     }
                 }, startMinHolder[0] / 60, startMinHolder[0] % 60, false).show();
             }
         });
 
-        TextView tvModeTitle = new TextView(this);
-        tvModeTitle.setText("SCHEDULE TYPE:");
-        tvModeTitle.setTextSize(12);
-        tvModeTitle.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvModeTitle.setPadding(0, 12, 0, 4);
-        layout.addView(tvModeTitle);
-
-        final RadioGroup rgMode = new RadioGroup(this);
-        rgMode.setOrientation(RadioGroup.HORIZONTAL);
-        final RadioButton rbFixed = new RadioButton(this);
-        rbFixed.setText("Fixed Daily");
-        final RadioButton rbTaper = new RadioButton(this);
-        rbTaper.setText("Weekly Taper");
-        rgMode.addView(rbFixed);
-        rgMode.addView(rbTaper);
-        layout.addView(rgMode);
-
-        final LinearLayout layoutFixed = new LinearLayout(this);
-        layoutFixed.setOrientation(LinearLayout.VERTICAL);
-
-        TextView tvDaysLbl = new TextView(this);
-        tvDaysLbl.setText("TOTAL DAYS (Tap a box or enter manually):");
-        tvDaysLbl.setTextSize(11);
-        tvDaysLbl.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvDaysLbl.setPadding(0, 8, 0, 2);
-        layoutFixed.addView(tvDaysLbl);
-
-        final EditText etDays = new EditText(this);
-        etDays.setHint("Enter total days (e.g. 14)");
-        etDays.setInputType(InputType.TYPE_CLASS_NUMBER);
-        if (existingMed != null) etDays.setText(String.valueOf(existingMed.getTotalDays()));
-        layoutFixed.addView(createPresetBoxRow(
-                new String[]{"7d", "14d", "21d", "30d", "42d"},
-                new String[]{"7", "14", "21", "30", "42"},
-                etDays,
-                existingMed != null ? String.valueOf(existingMed.getTotalDays()) : ""
-        ));
-        layoutFixed.addView(etDays);
-
-        TextView tvFreqLbl = new TextView(this);
-        tvFreqLbl.setText("DROPS PER DAY:");
-        tvFreqLbl.setTextSize(11);
-        tvFreqLbl.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvFreqLbl.setPadding(0, 8, 0, 2);
-        layoutFixed.addView(tvFreqLbl);
-
-        final EditText etFreq = new EditText(this);
-        etFreq.setHint("Enter drops per day");
-        etFreq.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etFreq.setVisibility(View.GONE);
-        String initFreq = existingMed != null ? String.valueOf(existingMed.getFrequencyPerDay()) : "3";
-        etFreq.setText(initFreq);
-        layoutFixed.addView(createPresetBoxRow(
-                new String[]{"1", "2", "3", "4", "5", "Manual"},
-                new String[]{"1", "2", "3", "4", "5", "MANUAL"},
-                etFreq,
-                initFreq
-        ));
-        layoutFixed.addView(etFreq);
-
-        TextView tvHoursLbl = new TextView(this);
-        tvHoursLbl.setText("HOURS BETWEEN DROPS:");
-        tvHoursLbl.setTextSize(11);
-        tvHoursLbl.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvHoursLbl.setPadding(0, 8, 0, 2);
-        layoutFixed.addView(tvHoursLbl);
-
-        final EditText etIntervalHours = new EditText(this);
-        etIntervalHours.setHint("Enter hours between drops");
-        etIntervalHours.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etIntervalHours.setVisibility(View.GONE);
-        String initHours = existingMed != null ? String.valueOf(Math.max(1, existingMed.getIntervalMinutes() / 60)) : "4";
-        etIntervalHours.setText(initHours);
-        layoutFixed.addView(createPresetBoxRow(
-                new String[]{"1h", "2h", "3h", "4h", "5h", "Manual"},
-                new String[]{"1", "2", "3", "4", "5", "MANUAL"},
-                etIntervalHours,
-                initHours
-        ));
-        layoutFixed.addView(etIntervalHours);
-
-        layout.addView(layoutFixed);
-
-        final LinearLayout layoutTaper = new LinearLayout(this);
-        layoutTaper.setOrientation(LinearLayout.VERTICAL);
-        layoutTaper.setVisibility(View.GONE);
-
-        TextView tvTaperLbl = new TextView(this);
-        tvTaperLbl.setText("WEEKLY TAPER STEP-DOWN (Drops per day each week):");
-        tvTaperLbl.setTextSize(11);
-        tvTaperLbl.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvTaperLbl.setPadding(0, 8, 0, 2);
-        layoutTaper.addView(tvTaperLbl);
-
-        final EditText etTaperCsv = new EditText(this);
-        etTaperCsv.setHint("e.g. 6,5,4,3,2,1");
-        etTaperCsv.setVisibility(View.GONE);
-        String initTaper = (existingMed != null && existingMed.getWeeklyTaperCsv() != null && !existingMed.getWeeklyTaperCsv().isEmpty())
-                ? existingMed.getWeeklyTaperCsv() : "6,5,4,3,2,1";
-        etTaperCsv.setText(initTaper);
-
-        layoutTaper.addView(createPresetBoxRow(
-                new String[]{"6-5-4-3-2-1", "4-3-2-1", "3-2-1", "Manual"},
-                new String[]{"6,5,4,3,2,1", "4,3,2,1", "3,2,1", "MANUAL"},
-                etTaperCsv,
-                initTaper
-        ));
-        layoutTaper.addView(etTaperCsv);
-
-        layout.addView(layoutTaper);
+        btnEndTime.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new TimePickerDialog(MainActivity.this, new TimePickerDialog.OnTimeSetListener() {
+                    @Override
+                    public void onTimeSet(TimePicker view, int hourOfDay, int minute) {
+                        endMinHolder[0] = hourOfDay * 60 + minute;
+                        btnEndTime.setText("🌙 Last Dose Time (Day End): " + DateUtils.formatMinute(endMinHolder[0]));
+                        updateTaperPreview.run();
+                    }
+                }, endMinHolder[0] / 60, endMinHolder[0] % 60, false).show();
+            }
+        });
 
         boolean isTaperInit = existingMed != null && Medication.TYPE_TAPER.equalsIgnoreCase(existingMed.getScheduleType());
         if (isTaperInit) {
@@ -1791,6 +1932,7 @@ public class MainActivity extends AppCompatActivity {
         } else {
             rbFixed.setChecked(true);
         }
+        updateTaperPreview.run();
 
         rgMode.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
             @Override
@@ -1798,6 +1940,7 @@ public class MainActivity extends AppCompatActivity {
                 boolean taper = (checkedId == rbTaper.getId());
                 layoutFixed.setVisibility(taper ? View.GONE : View.VISIBLE);
                 layoutTaper.setVisibility(taper ? View.VISIBLE : View.GONE);
+                if (taper) updateTaperPreview.run();
             }
         });
 
@@ -1818,7 +1961,8 @@ public class MainActivity extends AppCompatActivity {
                 new String[]{"3m", "5m", "10m", "15m", "Manual"},
                 new String[]{"3", "5", "10", "15", "MANUAL"},
                 etStaggerDelay,
-                initDelay
+                initDelay,
+                null
         ));
         layout.addView(etStaggerDelay);
 
@@ -1844,6 +1988,7 @@ public class MainActivity extends AppCompatActivity {
                 med.setTargetEye(selectedEye);
                 med.setStartDate(startDateHolder[0]);
                 med.setStartMinute(startMinHolder[0]);
+                med.setEndMinute(endMinHolder[0]);
                 med.setStaggerDelayMinutes(staggerMins);
                 med.setCapColorName(capName);
                 med.setCapColorHex(capHex);
@@ -1858,8 +2003,14 @@ public class MainActivity extends AppCompatActivity {
                     int totalDays = weeks.size() * 7;
                     med.setScheduleType(Medication.TYPE_TAPER);
                     med.setWeeklyTaperCsv(taperStr);
+                    if (rbCustomWeeklyInt.isChecked()) {
+                        List<Integer> customMins = DateUtils.hoursCsvToMinutes(etWeeklyIntervalsHours.getText().toString().trim());
+                        med.setWeeklyIntervalsCsv(DateUtils.minutesToCsv(customMins));
+                    } else {
+                        med.setWeeklyIntervalsCsv("");
+                    }
                     med.setFrequencyPerDay(weeks.get(0));
-                    med.setIntervalMinutes(150);
+                    med.setIntervalMinutes(144);
                     med.setTotalDays(totalDays);
                     med.setEndDate(DateUtils.addDays(startDateHolder[0], totalDays - 1));
                 } else {
@@ -1880,6 +2031,7 @@ public class MainActivity extends AppCompatActivity {
                     } catch (Exception ignored) {}
 
                     med.setScheduleType(Medication.TYPE_FIXED);
+                    med.setWeeklyIntervalsCsv("");
                     med.setFrequencyPerDay(dropsPerDay);
                     med.setIntervalMinutes(intervalHrs * 60);
                     med.setDoseTimesCsv(DateUtils.minutesToCsv(DateUtils.generateDoseTimes(dropsPerDay, startMinHolder[0], intervalHrs * 60)));
