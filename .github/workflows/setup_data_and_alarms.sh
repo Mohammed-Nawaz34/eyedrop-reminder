@@ -122,7 +122,7 @@ public class MedPhase {
     private int phaseOrder;
     private String phaseName;
     private String startDate;
-    private int frequency; // Drops per day
+    private int frequency;
     private int durationDays;
     private String doseTimesString;
 
@@ -240,7 +240,7 @@ import java.util.List;
 public class Medication {
     private long id;
     private String name;
-    private String eye; // "LEFT", "RIGHT", "BOTH"
+    private String eye;
     private boolean isTapering;
     private String startDate;
     private int totalDurationDays;
@@ -335,9 +335,9 @@ public class Medication {
 
     public String getEyeColorHex() {
         if ("LEFT".equalsIgnoreCase(eye)) {
-            return "#D81B60"; // Pink
+            return "#D81B60";
         } else if ("RIGHT".equalsIgnoreCase(eye)) {
-            return "#2E7D32"; // Green
+            return "#2E7D32";
         }
         return "#1565C0";
     }
@@ -473,9 +473,9 @@ public class DailyReminderItem {
 
     public String getEyeColorHex() {
         if ("LEFT".equalsIgnoreCase(eye)) {
-            return "#D81B60"; // Pink
+            return "#D81B60";
         } else if ("RIGHT".equalsIgnoreCase(eye)) {
-            return "#2E7D32"; // Green
+            return "#2E7D32";
         }
         return "#1565C0";
     }

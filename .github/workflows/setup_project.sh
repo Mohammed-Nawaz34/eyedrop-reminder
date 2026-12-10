@@ -58,7 +58,7 @@ if [ ! -f release.keystore ]; then
         -dname "CN=EyeDropReminder, OU=Healthcare, O=RecoveryApp, L=Austin, ST=Texas, C=US"
 fi
 
-# 4. App build.gradle (explicit androidx.core and appcompat dependencies)
+# 4. App build.gradle (Includes androidx.core and appcompat)
 mkdir -p app
 cat << 'EOF' > app/build.gradle
 plugins {
@@ -73,8 +73,8 @@ android {
         applicationId "com.example.eyedropreminder"
         minSdk 21
         targetSdk 34
-        versionCode 3
-        versionName "1.2.0"
+        versionCode 4
+        versionName "1.3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -113,7 +113,50 @@ dependencies {
 }
 EOF
 
-# 5. AndroidManifest.xml
+# 5. Create launcher icon resources (fixes AAPT mipmap/ic_launcher error)
+mkdir -p app/src/main/res/drawable
+mkdir -p app/src/main/res/mipmap-hdpi
+mkdir -p app/src/main/res/mipmap-anydpi-v26
+mkdir -p app/src/main/res/values
+
+cat << 'EOF' > app/src/main/res/drawable/ic_launcher.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#1565C0"
+        android:pathData="M0,0h108v108h-108z"/>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,34C38,34 24.36,43.34 18,57c6.36,13.66 20,23 36,23s29.64,-9.34 36,-23c-6.36,-13.66 -20,-23 -36,-23zM54,72c-8.28,0 -15,-6.72 -15,-15s6.72,-15 15,-15 15,6.72 15,15 -6.72,15 -15,15zM54,48c-4.97,0 -9,4.03 -9,9s4.03,9 9,9 9,-4.03 9,-9 -4.03,-9 -9,-9z"/>
+</vector>
+EOF
+
+cp app/src/main/res/drawable/ic_launcher.xml app/src/main/res/drawable/ic_launcher_round.xml
+
+cat << 'EOF' > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher" />
+    <foreground android:drawable="@drawable/ic_launcher" />
+</adaptive-icon>
+EOF
+
+cp app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+# Fallback 1x1 PNG for density pre-Oreo
+echo "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" | base64 -d > app/src/main/res/mipmap-hdpi/ic_launcher.png
+cp app/src/main/res/mipmap-hdpi/ic_launcher.png app/src/main/res/mipmap-hdpi/ic_launcher_round.png
+
+cat << 'EOF' > app/src/main/res/values/strings.xml
+<resources>
+    <string name="app_name">Eye Drop Reminder</string>
+</resources>
+EOF
+
+# 6. AndroidManifest.xml
 mkdir -p app/src/main
 cat << 'EOF' > app/src/main/AndroidManifest.xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -128,9 +171,9 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
 
     <application
         android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher_round"
         android:label="Eye Drop Reminder"
-        android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
 
@@ -176,14 +219,6 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
 
     </application>
 </manifest>
-EOF
-
-# 6. Ensure default launcher resources exist
-mkdir -p app/src/main/res/values
-cat << 'EOF' > app/src/main/res/values/strings.xml
-<resources>
-    <string name="app_name">Eye Drop Reminder</string>
-</resources>
 EOF
 
 echo "========================================================"
