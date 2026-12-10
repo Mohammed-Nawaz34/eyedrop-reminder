@@ -2,6 +2,234 @@
 set -euo pipefail
 
 echo "=========================================="
+echo " Setting up Project Configurations & Manifest "
+echo "=========================================="
+
+mkdir -p app/src/main/res/values
+mkdir -p app/src/main/res/drawable
+mkdir -p app/src/main/res/mipmap-hdpi
+mkdir -p app/src/main/res/mipmap-mdpi
+mkdir -p app/src/main/res/mipmap-xhdpi
+mkdir -p app/src/main/res/mipmap-xxhdpi
+mkdir -p app/src/main/res/mipmap-xxxhdpi
+
+# 1. Root settings.gradle
+cat << 'EOF' > settings.gradle
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "EyeDropReminder"
+include ':app'
+EOF
+
+# 2. Root build.gradle
+cat << 'EOF' > build.gradle
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.2.2'
+    }
+}
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}
+EOF
+
+# 3. app/build.gradle
+cat << 'EOF' > app/build.gradle
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.eyedropreminder'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.example.eyedropreminder"
+        minSdk 26
+        targetSdk 34
+        versionCode 3
+        versionName "3.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file("${rootDir}/release.keystore")
+            storePassword "EyeDropSafeKey2025"
+            keyAlias "eyedropkey"
+            keyPassword "EyeDropSafeKey2025"
+            v1SigningEnabled true
+            v2SigningEnabled true
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.cardview:cardview:1.0.0'
+    implementation 'androidx.core:core:1.12.0'
+}
+EOF
+
+# 4. AndroidManifest.xml
+cat << 'EOF' > app/src/main/AndroidManifest.xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.EyeDropReminder">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".AlarmReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.example.eyedropreminder.ACTION_TRIGGER_ALARM" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".NotificationActionReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".AlarmSoundService"
+            android:exported="false" />
+
+    </application>
+</manifest>
+EOF
+
+# 5. strings.xml & colors
+cat << 'EOF' > app/src/main/res/values/strings.xml
+<resources>
+    <string name="app_name">Eye Drop Reminder</string>
+</resources>
+EOF
+
+cat << 'EOF' > app/src/main/res/values/themes.xml
+<resources>
+    <style name="Theme.EyeDropReminder" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#1565C0</item>
+        <item name="colorPrimaryVariant">#0D47A1</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="android:statusBarColor">#0F172A</item>
+    </style>
+</resources>
+EOF
+
+# 6. Fallback launcher icon
+cat << 'EOF' > app/src/main/res/drawable/ic_launcher_foreground.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#1565C0"
+        android:pathData="M0,0h108v108h-108z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,25 C35,25 18,37 12,54 C18,71 35,83 54,83 C73,83 90,71 96,54 C90,37 73,25 54,25 Z M54,72 C44.06,72 36,63.94 36,54 C36,44.06 44.06,36 54,36 C63.94,36 72,44.06 72,54 C72,63.94 63.94,72 54,72 Z" />
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M54,44 C48.48,44 44,48.48 44,54 C44,59.52 48.48,64 54,64 C59.52,64 64,59.52 64,54 C64,48.48 59.52,44 54,44 Z" />
+</vector>
+EOF
+
+cp app/src/main/res/drawable/ic_launcher_foreground.xml app/src/main/res/mipmap-hdpi/ic_launcher.xml
+cp app/src/main/res/drawable/ic_launcher_foreground.xml app/src/main/res/mipmap-mdpi/ic_launcher.xml
+cp app/src/main/res/drawable/ic_launcher_foreground.xml app/src/main/res/mipmap-xhdpi/ic_launcher.xml
+cp app/src/main/res/drawable/ic_launcher_foreground.xml app/src/main/res/mipmap-xxhdpi/ic_launcher.xml
+cp app/src/main/res/drawable/ic_launcher_foreground.xml app/src/main/res/mipmap-xxxhdpi/ic_launcher.xml
+
+echo "Project configuration files created successfully."
+```
+
+---
+
+### Step 2: Update `.github/workflows/setup_data_and_alarms.sh`
+In GitHub, open `.github/workflows/setup_data_and_alarms.sh`, click **Edit**, replace the entire file with this exact code, and commit:
+
+```bash
+#!/bin/bash
+set -euo pipefail
+
+echo "=========================================="
 echo " Setting up Data Models, Database & Alarms "
 echo "=========================================="
 
@@ -11,7 +239,6 @@ mkdir -p app/src/main/java/com/example/eyedropreminder
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/DateUtils.java
 package com.example.eyedropreminder;
 
-import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -372,7 +599,7 @@ public class DailyReminderItem {
 }
 EOF
 
-# 5. DatabaseHelper.java with automatic seed data and filter fixes
+# 5. DatabaseHelper.java
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/DatabaseHelper.java
 package com.example.eyedropreminder;
 
@@ -391,8 +618,8 @@ import java.util.List;
 import java.util.Map;
 
 public class DatabaseHelper extends SQLiteOpenHelper {
-    private static final String DATABASE_NAME = "eyedrop_recovery_v4.db";
-    private static final int DATABASE_VERSION = 4;
+    private static final String DATABASE_NAME = "eyedrop_recovery_v5.db";
+    private static final int DATABASE_VERSION = 5;
     private static DatabaseHelper instance;
 
     public static synchronized DatabaseHelper getInstance(Context context) {
@@ -460,7 +687,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     private void seedDefaultMedications(SQLiteDatabase db) {
         String today = DateUtils.getTodayDateStr();
 
-        // 1. Moxifloxacin - Antibiotic (Left Eye, 14 Days, 3x daily)
         ContentValues moxi = new ContentValues();
         moxi.put("name", "Moxifloxacin (Antibiotic)");
         moxi.put("target_eye", Medication.EYE_LEFT);
@@ -470,14 +696,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         moxi.put("total_days", 14);
         moxi.put("frequency_per_day", 3);
         moxi.put("interval_hours", 5);
-        moxi.put("dose_times_csv", "480,780,1080"); // 8:00 AM, 1:00 PM, 6:00 PM
+        moxi.put("dose_times_csv", "480,780,1080");
         moxi.put("stagger_delay_minutes", 5);
         moxi.put("color_hex", "#D81B60");
         moxi.put("is_active", 1);
         moxi.put("created_at", System.currentTimeMillis());
         db.insert("medications", null, moxi);
 
-        // 2. Pred Forte - Steroid (Left Eye, 28 Days, 4x daily)
         ContentValues pred = new ContentValues();
         pred.put("name", "Pred Forte (Steroid)");
         pred.put("target_eye", Medication.EYE_LEFT);
@@ -487,7 +712,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         pred.put("total_days", 28);
         pred.put("frequency_per_day", 4);
         pred.put("interval_hours", 4);
-        pred.put("dose_times_csv", "480,720,960,1200"); // 8:00 AM, 12:00 PM, 4:00 PM, 8:00 PM
+        pred.put("dose_times_csv", "480,720,960,1200");
         pred.put("stagger_delay_minutes", 5);
         pred.put("color_hex", "#D81B60");
         pred.put("is_active", 1);
@@ -576,23 +801,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         Cursor c = db.rawQuery("SELECT * FROM medications WHERE is_active = 1 ORDER BY id DESC", null);
         if (c != null && c.moveToFirst()) {
             do {
-                Medication m = cursorToMedication(c);
-                list.add(m);
+                list.add(cursorToMedication(c));
             } while (c.moveToNext());
             c.close();
         }
         return list;
-    }
-
-    public synchronized Medication getMedication(long id) {
-        SQLiteDatabase db = getReadableDatabase();
-        Cursor c = db.rawQuery("SELECT * FROM medications WHERE id = ?", new String[]{String.valueOf(id)});
-        if (c != null && c.moveToFirst()) {
-            Medication m = cursorToMedication(c);
-            c.close();
-            return m;
-        }
-        return null;
     }
 
     private Medication cursorToMedication(Cursor c) {
@@ -623,13 +836,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         SQLiteDatabase db = getReadableDatabase();
 
-        // 1. Fetch active medications for date
         StringBuilder query = new StringBuilder("SELECT * FROM medications WHERE is_active = 1 AND ? >= start_date AND ? <= end_date");
         List<String> argsList = new ArrayList<>();
         argsList.add(targetDate);
         argsList.add(targetDate);
 
-        // Crucial filter fix: If eyeFilter is "ALL" or empty, DO NOT FILTER BY EYE!
         if (!TextUtils.isEmpty(eyeFilter) && !"ALL".equalsIgnoreCase(eyeFilter)) {
             query.append(" AND target_eye = ?");
             argsList.add(eyeFilter);
@@ -644,10 +855,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             c.close();
         }
 
-        // 2. Map dose times for each active medication
         List<DailyReminderItem> rawDoses = new ArrayList<>();
-        int nowMinute = (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) * 60) +
-                java.util.Calendar.getInstance().get(java.util.Calendar.MINUTE);
+        int nowMinute = (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) * 60) +
+                Calendar.getInstance().get(Calendar.MINUTE);
         boolean isToday = targetDate.equals(DateUtils.getTodayDateStr());
 
         for (Medication med : activeMeds) {
@@ -672,7 +882,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 item.setCurrentDayNumber(dayProgress);
                 item.setTotalDays(med.getTotalDays());
 
-                // Check daily_logs for taken status
                 Cursor logCursor = db.rawQuery(
                         "SELECT status, taken_timestamp FROM daily_logs WHERE med_id = ? AND log_date = ? AND dose_index = ?",
                         new String[]{String.valueOf(med.getId()), targetDate, String.valueOf(i)}
@@ -698,7 +907,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
         }
 
-        // 3. Stagger identical times ONLY on the same eye (Anti-Washout delay)
         Map<String, List<DailyReminderItem>> eyeGroups = new HashMap<>();
         for (DailyReminderItem item : rawDoses) {
             String eye = item.getEye();
@@ -717,7 +925,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 }
             });
 
-            // Detect identical times and stagger by 5m
             Map<Integer, Integer> clusterCount = new HashMap<>();
             for (DailyReminderItem item : eyeList) {
                 int min = item.getOriginalScheduledMinute();
@@ -733,7 +940,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
         }
 
-        // Final sort chronologically by scheduled minute
         Collections.sort(results, new Comparator<DailyReminderItem>() {
             @Override
             public int compare(DailyReminderItem o1, DailyReminderItem o2) {
@@ -847,7 +1053,7 @@ public class AlarmSoundService extends Service {
 }
 EOF
 
-# 7. AlarmReceiver.java with exact setAlarmClock() implementation
+# 7. AlarmReceiver.java
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmReceiver.java
 package com.example.eyedropreminder;
 
@@ -885,7 +1091,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         PowerManager.WakeLock wakeLock = null;
         if (pm != null) {
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "EyeDrop:AlarmWakeLock");
-            wakeLock.acquire(45000); // 45 seconds
+            wakeLock.acquire(45000);
         }
 
         long medId = intent.getLongExtra(EXTRA_MED_ID, 0);
@@ -898,7 +1104,6 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         int notifId = (Medication.EYE_LEFT.equalsIgnoreCase(eye) ? 100000 : 200000) + (int)(medId % 100 * 1000) + (scheduledMin % 1440);
 
-        // 1. Post Heads-up Notification directly
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) {
             Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
@@ -922,14 +1127,12 @@ public class AlarmReceiver extends BroadcastReceiver {
                 nm.createNotificationChannel(channel);
             }
 
-            // Open app intent
             Intent openIntent = new Intent(context, MainActivity.class);
             openIntent.putExtra("NAV_EYE", eye);
             openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent openPi = PendingIntent.getActivity(context, notifId, openIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-            // Mark as taken intent
             Intent takenIntent = new Intent(context, NotificationActionReceiver.class);
             takenIntent.setAction("ACTION_MARK_TAKEN");
             takenIntent.putExtra(EXTRA_MED_ID, medId);
@@ -940,7 +1143,6 @@ public class AlarmReceiver extends BroadcastReceiver {
             PendingIntent takenPi = PendingIntent.getBroadcast(context, (notifId * 7) + 1, takenIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-            // Silence intent
             Intent silenceIntent = new Intent(context, NotificationActionReceiver.class);
             silenceIntent.setAction("ACTION_SILENCE");
             silenceIntent.putExtra("NOTIF_ID", notifId);
@@ -965,7 +1167,6 @@ public class AlarmReceiver extends BroadcastReceiver {
             nm.notify(notifId, builder.build());
         }
 
-        // 2. Start sound service safely
         try {
             Intent serviceIntent = new Intent(context, AlarmSoundService.class);
             context.startService(serviceIntent);
@@ -975,7 +1176,6 @@ public class AlarmReceiver extends BroadcastReceiver {
             wakeLock.release();
         }
 
-        // Reschedule future drops
         scheduleNextAlarms(context);
     }
 
@@ -1044,7 +1244,6 @@ public class NotificationActionReceiver extends BroadcastReceiver {
         String action = intent.getAction();
         int notifId = intent.getIntExtra("NOTIF_ID", 0);
 
-        // Always silence audio
         AlarmSoundService.stopRinging(context);
 
         if (notifId > 0) {
@@ -1085,15 +1284,12 @@ public class BootReceiver extends BroadcastReceiver {
 EOF
 
 echo "Data models, Database and Alarms setup successfully."
-EOF
 ```
 
 ---
 
 ### Step 3: Update `.github/workflows/setup_ui_main.sh`
-This script provides the unified 1-page UI: Hero banner, filter pills (`ALL DOSES`, `👁 LEFT EYE`, `👁 RIGHT EYE`), chronological schedule timeline, active medications list with start & end dates, and the Add Medication dialog featuring the Treatment Duration (Days) picker.
-
-In your GitHub repository, open `.github/workflows/setup_ui_main.sh`, click the pencil icon (Edit), select everything, replace it with the code below, and commit:
+In GitHub, open `.github/workflows/setup_ui_main.sh`, click **Edit**, replace the entire file with this exact code, and commit:
 
 ```bash
 #!/bin/bash
@@ -1106,7 +1302,7 @@ echo "=========================================="
 mkdir -p app/src/main/res/layout
 mkdir -p app/src/main/java/com/example/eyedropreminder
 
-# 1. activity_main.xml (1-page unified scroll)
+# 1. activity_main.xml
 cat << 'EOF' > app/src/main/res/layout/activity_main.xml
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -1320,7 +1516,7 @@ cat << 'EOF' > app/src/main/res/layout/activity_main.xml
                 android:visibility="gone"
                 android:padding="20dp" />
 
-            <!-- SECTION 3: ACTIVE MEDICATIONS (With Start/End Dates) -->
+            <!-- SECTION 3: ACTIVE MEDICATIONS -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -1383,11 +1579,9 @@ package com.example.eyedropreminder;
 import android.Manifest;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
-import android.content.Context;
 import android.content.DialogInterface;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
@@ -1414,7 +1608,7 @@ import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
     private DatabaseHelper dbHelper;
-    private String selectedFilterEye = "ALL"; // ALL, LEFT, RIGHT
+    private String selectedFilterEye = "ALL";
 
     private Button btnFilterAll, btnFilterLeft, btnFilterRight;
     private TextView tvCurrentDateHeader;
@@ -1552,6 +1746,7 @@ public class MainActivity extends AppCompatActivity {
         if (nextDue != null) {
             final DailyReminderItem heroItem = nextDue;
             cardHero.setVisibility(View.VISIBLE);
+            btnHeroMarkTaken.setVisibility(View.VISIBLE);
 
             boolean isLeft = Medication.EYE_LEFT.equalsIgnoreCase(heroItem.getEye());
             tvHeroEyeBadge.setText(isLeft ? "👁 LEFT EYE" : "👁 RIGHT EYE");
@@ -1612,7 +1807,7 @@ public class MainActivity extends AppCompatActivity {
         for (final DailyReminderItem item : items) {
             CardView card = new CardView(this);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_EMPTY);
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.setMargins(0, 0, 0, 16);
             card.setLayoutParams(lp);
             card.setRadius(12);
@@ -1623,7 +1818,6 @@ public class MainActivity extends AppCompatActivity {
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(16, 14, 16, 14);
 
-            // Top Status & Eye line
             LinearLayout topLine = new LinearLayout(this);
             topLine.setOrientation(LinearLayout.HORIZONTAL);
             topLine.setGravity(Gravity.CENTER_VERTICAL);
@@ -1668,7 +1862,6 @@ public class MainActivity extends AppCompatActivity {
             topLine.addView(tvStatus);
             row.addView(topLine);
 
-            // Main Info Line
             TextView tvTime = new TextView(this);
             tvTime.setText(DateUtils.formatMinute(item.getScheduledMinute()));
             tvTime.setTextColor(Color.WHITE);
@@ -1691,7 +1884,6 @@ public class MainActivity extends AppCompatActivity {
             tvProgress.setTextSize(12);
             row.addView(tvProgress);
 
-            // 52dp Action Button
             Button btnAction = new Button(this);
             LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 52 * (int) getResources().getDisplayMetrics().density);
@@ -1777,7 +1969,6 @@ public class MainActivity extends AppCompatActivity {
             LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, 1, 1f);
             topBar.addView(s, sLp);
 
-            // Edit & Delete actions
             Button btnEdit = new Button(this);
             btnEdit.setText("✏ EDIT");
             btnEdit.setTextSize(10);
@@ -1821,7 +2012,6 @@ public class MainActivity extends AppCompatActivity {
             topBar.addView(btnDelete);
             row.addView(topBar);
 
-            // Name
             TextView tvName = new TextView(this);
             tvName.setText(med.getName());
             tvName.setTextColor(Color.WHITE);
@@ -1830,7 +2020,6 @@ public class MainActivity extends AppCompatActivity {
             tvName.setPadding(0, 8, 0, 2);
             row.addView(tvName);
 
-            // Dates & Duration
             int currentDay = DateUtils.getDayProgress(med.getStartDate(), today);
             TextView tvDates = new TextView(this);
             tvDates.setText("📅 " + DateUtils.formatDisplayDate(med.getStartDate()) + " ➔ " +
@@ -1852,7 +2041,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // Add / Edit Medication Dialog with Duration Picker
     private void showAddEditMedicationDialog(final Medication existingMed) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle(existingMed == null ? "Add Eye Drop" : "Edit Eye Drop");
@@ -1861,13 +2049,11 @@ public class MainActivity extends AppCompatActivity {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(40, 20, 40, 20);
 
-        // Name input
         final EditText etName = new EditText(this);
         etName.setHint("Medication Name (e.g., Moxifloxacin)");
         if (existingMed != null) etName.setText(existingMed.getName());
         layout.addView(etName);
 
-        // Eye Selection
         final RadioGroup rgEye = new RadioGroup(this);
         rgEye.setOrientation(RadioGroup.HORIZONTAL);
         final RadioButton rbLeft = new RadioButton(this);
@@ -1885,7 +2071,6 @@ public class MainActivity extends AppCompatActivity {
         }
         layout.addView(rgEye);
 
-        // Start Date Picker
         final Calendar cal = Calendar.getInstance();
         final String[] startDateHolder = {existingMed != null ? existingMed.getStartDate() : DateUtils.getTodayDateStr()};
         final Button btnStartDate = new Button(this);
@@ -1894,7 +2079,6 @@ public class MainActivity extends AppCompatActivity {
         btnStartDate.setTextColor(Color.WHITE);
         layout.addView(btnStartDate);
 
-        // Duration selector (Days chips)
         TextView tvDurationTitle = new TextView(this);
         tvDurationTitle.setText("TREATMENT DURATION (DAYS):");
         tvDurationTitle.setTextColor(Color.parseColor("#38BDF8"));
@@ -1910,7 +2094,6 @@ public class MainActivity extends AppCompatActivity {
         etCustomDays.setText(String.valueOf(totalDaysHolder[0]));
         layout.addView(etCustomDays);
 
-        // Frequency Selector
         TextView tvFreqTitle = new TextView(this);
         tvFreqTitle.setText("DAILY FREQUENCY:");
         tvFreqTitle.setTextColor(Color.parseColor("#38BDF8"));
@@ -1992,4 +2175,3 @@ public class MainActivity extends AppCompatActivity {
 EOF
 
 echo "Unified 1-Page Layout and UI setup successfully."
-EOF
