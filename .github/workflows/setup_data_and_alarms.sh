@@ -342,7 +342,7 @@ public class DailyReminderItem {
 }
 EOF
 
-# 4. DatabaseHelper.java (Includes per-day custom time overrides)
+# 4. DatabaseHelper.java
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/DatabaseHelper.java
 package com.example.eyedropreminder;
 
@@ -649,7 +649,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
         }
 
-        // Same-eye washout delay: if two drops are in the SAME eye within stagger window, delay the second drop.
         Map<String, List<DailyReminderItem>> eyeGroups = new HashMap<>();
         for (DailyReminderItem item : rawDoses) {
             String eye = item.getEye();
@@ -847,11 +846,10 @@ public class AlarmSoundService extends Service {
 }
 EOF
 
-# 6. AlarmReceiver.java (Handles simultaneous Left+Right eyes with +1 min offset & Auto-SMS Missed Alert)
+# 6. AlarmReceiver.java (No SmsManager; uses standard share intent on missed dose)
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmReceiver.java
 package com.example.eyedropreminder;
 
-import android.Manifest;
 import android.app.AlarmManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -859,15 +857,12 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
-import android.telephony.SmsManager;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -881,7 +876,7 @@ public class AlarmReceiver extends BroadcastReceiver {
     public static final String ACTION_TRIGGER_ALARM = "com.example.eyedropreminder.ACTION_TRIGGER_ALARM";
     public static final String ACTION_CHECK_MISSED = "com.example.eyedropreminder.ACTION_CHECK_MISSED";
     public static final String ACTION_DOSE_UPDATED = "com.example.eyedropreminder.ACTION_DOSE_UPDATED";
-    public static final String CHANNEL_ID = "eyedrop_alarm_channel_v5";
+    public static final String CHANNEL_ID = "eyedrop_alarm_channel_v6";
     public static final String EXTRA_MED_ID = "med_id";
     public static final String EXTRA_EYE = "target_eye";
     public static final String EXTRA_MED_NAME = "med_name";
@@ -1008,7 +1003,6 @@ public class AlarmReceiver extends BroadcastReceiver {
             context.startActivity(fullScreenIntent);
         } catch (Exception ignored) {}
 
-        // Schedule a 30-minute overdue check to auto-notify caregiver if not taken
         scheduleMissedDoseCheck(context, medId, eye, medName, doseIndex, scheduledMin);
 
         if (wakeLock != null && wakeLock.isHeld()) {
@@ -1065,29 +1059,16 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         if (!stillNotTaken) return;
 
-        SharedPreferences prefs = context.getSharedPreferences("EyeDropCarePrefs", Context.MODE_PRIVATE);
-        boolean autoSmsEnabled = prefs.getBoolean("auto_sms_enabled", false);
-        String caregiverPhone = prefs.getString("caregiver_phone", "");
-
         String eyeLabel = Medication.EYE_LEFT.equalsIgnoreCase(eye) ? "LEFT EYE" : "RIGHT EYE";
         String msg = "⚠️ Eye Drop Care Alert: " + medName + " (" + eyeLabel + ") scheduled for "
                 + DateUtils.formatMinute(scheduledMin) + " was missed (30 mins overdue).";
 
-        if (autoSmsEnabled && !caregiverPhone.isEmpty() &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
-            try {
-                SmsManager smsManager = SmsManager.getDefault();
-                smsManager.sendTextMessage(caregiverPhone, null, msg, null, null);
-            } catch (Exception ignored) {}
-        }
-
-        // Also show a one-tap notification to share report via WhatsApp/SMS
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) {
             Intent shareIntent = new Intent(Intent.ACTION_SEND);
             shareIntent.setType("text/plain");
             shareIntent.putExtra(Intent.EXTRA_TEXT, msg);
-            Intent chooser = Intent.createChooser(shareIntent, "Send Missed Drop Alert to Family");
+            Intent chooser = Intent.createChooser(shareIntent, "Send Missed Drop Report to Family");
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
             PendingIntent sharePi = PendingIntent.getActivity(context, 800000 + doseIndex, chooser,
@@ -1116,8 +1097,6 @@ public class AlarmReceiver extends BroadcastReceiver {
         long nowMillis = System.currentTimeMillis();
         Calendar cal = Calendar.getInstance();
 
-        // Track trigger timestamps per minute so Left + Right eye at same minute fire 1 minute apart
-        // instead of overwriting each other on lock screen
         Map<Integer, Integer> minuteSlotCounter = new HashMap<>();
 
         for (DailyReminderItem item : schedule) {

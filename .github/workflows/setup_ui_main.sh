@@ -91,7 +91,7 @@ cat << 'EOF' > app/src/main/res/layout/activity_alarm.xml
 </LinearLayout>
 EOF
 
-# 2. AlarmActivity.java (Immediately chains to the other eye if both are due at the same minute)
+# 2. AlarmActivity.java
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmActivity.java
 package com.example.eyedropreminder;
 
@@ -208,7 +208,6 @@ public class AlarmActivity extends AppCompatActivity {
                     sendBroadcast(update);
                 }
 
-                // Check if the OTHER eye has a drop scheduled at the exact same minute and show it right away
                 List<DailyReminderItem> todayItems = db.getDailyScheduleForDate(today, "ALL");
                 DailyReminderItem pairedOtherEye = null;
                 for (DailyReminderItem item : todayItems) {
@@ -256,7 +255,7 @@ public class AlarmActivity extends AppCompatActivity {
 }
 EOF
 
-# 3. activity_main.xml (Clean header without Test button + 3 segregated tabs)
+# 3. activity_main.xml
 cat << 'EOF' > app/src/main/res/layout/activity_main.xml
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -610,7 +609,7 @@ cat << 'EOF' > app/src/main/res/layout/activity_main.xml
         </LinearLayout>
     </ScrollView>
 
-    <!-- TAB 3: TAKEN / MISSED LOG & CAREGIVER AUTO-ALERT -->
+    <!-- TAB 3: TAKEN / MISSED LOG & FAMILY SHARE -->
     <ScrollView
         android:id="@+id/tabHistoryContainer"
         android:layout_width="match_parent"
@@ -625,7 +624,6 @@ cat << 'EOF' > app/src/main/res/layout/activity_main.xml
             android:orientation="vertical"
             android:padding="16dp">
 
-            <!-- Date Navigation Bar -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -664,7 +662,6 @@ cat << 'EOF' > app/src/main/res/layout/activity_main.xml
                     android:backgroundTint="#334155" />
             </LinearLayout>
 
-            <!-- Taken / Missed Summary + Family Auto-SMS & Share -->
             <androidx.cardview.widget.CardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -687,36 +684,16 @@ cat << 'EOF' > app/src/main/res/layout/activity_main.xml
                         android:textSize="15sp"
                         android:textStyle="bold" />
 
-                    <LinearLayout
+                    <Button
+                        android:id="@+id/btnShareCaregiver"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:layout_marginTop="12dp">
-
-                        <Button
-                            android:id="@+id/btnShareCaregiver"
-                            android:layout_width="0dp"
-                            android:layout_height="50dp"
-                            android:layout_weight="1"
-                            android:text="📤 SHARE REPORT"
-                            android:textColor="#FFFFFF"
-                            android:textSize="12sp"
-                            android:textStyle="bold"
-                            android:backgroundTint="#0284C7"
-                            android:layout_marginEnd="4dp" />
-
-                        <Button
-                            android:id="@+id/btnFamilyAlertSettings"
-                            android:layout_width="0dp"
-                            android:layout_height="50dp"
-                            android:layout_weight="1"
-                            android:text="👨‍👩‍👧 AUTO-ALERT"
-                            android:textColor="#FFFFFF"
-                            android:textSize="12sp"
-                            android:textStyle="bold"
-                            android:backgroundTint="#475569"
-                            android:layout_marginStart="4dp" />
-                    </LinearLayout>
+                        android:layout_height="50dp"
+                        android:text="📤 SHARE REPORT WITH FAMILY"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:backgroundTint="#0284C7"
+                        android:layout_marginTop="12dp" />
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
@@ -795,7 +772,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Build;
@@ -807,7 +783,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.DatePicker;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -860,7 +835,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvEmptyMeds;
     private Button btnAddMedication;
 
-    private Button btnPrevDay, btnNextDay, btnShareCaregiver, btnFamilyAlertSettings;
+    private Button btnPrevDay, btnNextDay, btnShareCaregiver;
     private TextView tvHistoryDateLabel, tvHistorySummaryStats;
     private LinearLayout layoutHistoryList;
 
@@ -925,13 +900,6 @@ public class MainActivity extends AppCompatActivity {
                 shareCaregiverReport();
             }
         });
-
-        btnFamilyAlertSettings.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showFamilyAlertDialog();
-            }
-        });
     }
 
     @Override
@@ -956,14 +924,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void checkPermissions() {
-        List<String> perms = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                perms.add(Manifest.permission.POST_NOTIFICATIONS);
+                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
             }
-        }
-        if (!perms.isEmpty()) {
-            ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), 101);
         }
     }
 
@@ -1007,7 +971,6 @@ public class MainActivity extends AppCompatActivity {
         btnPrevDay = findViewById(R.id.btnPrevDay);
         btnNextDay = findViewById(R.id.btnNextDay);
         btnShareCaregiver = findViewById(R.id.btnShareCaregiver);
-        btnFamilyAlertSettings = findViewById(R.id.btnFamilyAlertSettings);
         tvHistoryDateLabel = findViewById(R.id.tvHistoryDateLabel);
         tvHistorySummaryStats = findViewById(R.id.tvHistorySummaryStats);
         layoutHistoryList = findViewById(R.id.layoutHistoryList);
@@ -1293,7 +1256,6 @@ public class MainActivity extends AppCompatActivity {
         topLine.addView(tvStatus);
         row.addView(topLine);
 
-        // Time Row with Edit Time Button
         LinearLayout timeRow = new LinearLayout(this);
         timeRow.setOrientation(LinearLayout.HORIZONTAL);
         timeRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -1513,486 +1475,4 @@ public class MainActivity extends AppCompatActivity {
 
             TextView tvProg = new TextView(this);
             tvProg.setText(schedDesc + " • Same-eye delay: " + med.getStaggerDelayMinutes() + " min");
-            tvProg.setTextColor(Color.parseColor("#CBD5E1"));
-            tvProg.setTextSize(13);
-            row.addView(tvProg);
-
-            card.addView(row);
-            layoutActiveMedsList.addView(card);
-        }
-    }
-
-    private void loadHistoryTab() {
-        layoutHistoryList.removeAllViews();
-        tvHistoryDateLabel.setText(DateUtils.formatDisplayDate(historyDateStr) + " (" + historyDateStr + ")");
-
-        List<DailyReminderItem> items = dbHelper.getDailyScheduleForDate(historyDateStr, selectedFilterEye);
-        int taken = 0, missed = 0, upcoming = 0;
-
-        for (DailyReminderItem item : items) {
-            if (DailyReminderItem.STATUS_TAKEN.equalsIgnoreCase(item.getStatus())) taken++;
-            else if (DailyReminderItem.STATUS_MISSED.equalsIgnoreCase(item.getStatus())) missed++;
-            else upcoming++;
-
-            layoutHistoryList.addView(buildDoseCardView(item, historyDateStr, false));
-        }
-
-        tvHistorySummaryStats.setText("✓ Taken: " + taken + "   •   ⚠ Missed: " + missed + "   •   ⏱ Upcoming: " + upcoming);
-    }
-
-    private void showFamilyAlertDialog() {
-        SharedPreferences prefs = getSharedPreferences("EyeDropCarePrefs", Context.MODE_PRIVATE);
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("👨‍👩‍👧 Family / Caregiver Auto-Alert");
-
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(40, 20, 40, 20);
-
-        TextView tvInfo = new TextView(this);
-        tvInfo.setText("Automatically send an SMS alert to family if any scheduled eye drop is missed (30 minutes overdue):");
-        tvInfo.setTextSize(13);
-        layout.addView(tvInfo);
-
-        final CheckBox cbAutoSms = new CheckBox(this);
-        cbAutoSms.setText("Enable Automatic SMS on Missed Drop");
-        cbAutoSms.setChecked(prefs.getBoolean("auto_sms_enabled", false));
-        layout.addView(cbAutoSms);
-
-        final EditText etPhone = new EditText(this);
-        etPhone.setHint("Caregiver Phone Number (e.g., +919876543210)");
-        etPhone.setInputType(InputType.TYPE_CLASS_PHONE);
-        etPhone.setText(prefs.getString("caregiver_phone", ""));
-        layout.addView(etPhone);
-
-        builder.setView(layout);
-        builder.setPositiveButton("SAVE ALERT SETTINGS", new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                boolean enabled = cbAutoSms.isChecked();
-                String phone = etPhone.getText().toString().trim();
-                prefs.edit()
-                        .putBoolean("auto_sms_enabled", enabled)
-                        .putString("caregiver_phone", phone)
-                        .apply();
-
-                if (enabled && ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
-                    ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 102);
-                }
-                Toast.makeText(MainActivity.this, "Family auto-alert settings saved!", Toast.LENGTH_SHORT).show();
-            }
-        });
-        builder.setNegativeButton("Cancel", null);
-        builder.show();
-    }
-
-    private void shareCaregiverReport() {
-        List<DailyReminderItem> items = dbHelper.getDailyScheduleForDate(historyDateStr, "ALL");
-        StringBuilder sb = new StringBuilder();
-        sb.append("👁 Eye Drop Care Report (").append(historyDateStr).append(")\n\n");
-
-        int taken = 0, missed = 0;
-        for (DailyReminderItem item : items) {
-            String eyeTag = Medication.EYE_LEFT.equalsIgnoreCase(item.getEye()) ? "[LEFT EYE]" : "[RIGHT EYE]";
-            String state;
-            if (DailyReminderItem.STATUS_TAKEN.equalsIgnoreCase(item.getStatus())) {
-                taken++;
-                state = "✅ TAKEN at " + (item.getTakenTimestamp() != null ? item.getTakenTimestamp() : "");
-            } else if (DailyReminderItem.STATUS_MISSED.equalsIgnoreCase(item.getStatus())) {
-                missed++;
-                state = "⚠️ MISSED";
-            } else {
-                state = "⏳ UPCOMING";
-            }
-            sb.append(DateUtils.formatMinute(item.getScheduledMinute()))
-              .append(" - ").append(eyeTag).append(" ")
-              .append(item.getMedName()).append(": ").append(state).append("\n");
-        }
-        sb.append("\nSummary: ").append(taken).append(" Taken, ").append(missed).append(" Missed.");
-
-        Intent shareIntent = new Intent(Intent.ACTION_SEND);
-        shareIntent.setType("text/plain");
-        shareIntent.putExtra(Intent.EXTRA_SUBJECT, "Eye Drop Log - " + historyDateStr);
-        shareIntent.putExtra(Intent.EXTRA_TEXT, sb.toString());
-        startActivity(Intent.createChooser(shareIntent, "Send Report to Family / Caregiver"));
-    }
-
-    private LinearLayout createPresetBoxRow(String[] labels, final String[] values, final EditText targetInput, final String initialVal) {
-        LinearLayout boxRow = new LinearLayout(this);
-        boxRow.setOrientation(LinearLayout.HORIZONTAL);
-        boxRow.setPadding(0, 6, 0, 8);
-
-        final List<Button> buttons = new ArrayList<>();
-        for (int i = 0; i < labels.length; i++) {
-            final String val = values[i];
-            final Button btn = new Button(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, (int)(44 * getResources().getDisplayMetrics().density), 1f);
-            lp.setMargins(2, 0, 2, 0);
-            btn.setLayoutParams(lp);
-            btn.setText(labels[i]);
-            btn.setTextSize(11);
-            btn.setPadding(2, 2, 2, 2);
-            btn.setTypeface(null, android.graphics.Typeface.BOLD);
-
-            boolean isSelected = initialVal != null && initialVal.equals(val);
-            btn.setBackgroundColor(Color.parseColor(isSelected ? "#1565C0" : "#334155"));
-            btn.setTextColor(Color.WHITE);
-
-            btn.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    for (Button b : buttons) {
-                        b.setBackgroundColor(Color.parseColor("#334155"));
-                    }
-                    btn.setBackgroundColor(Color.parseColor("#1565C0"));
-                    if ("MANUAL".equals(val)) {
-                        targetInput.setVisibility(View.VISIBLE);
-                        targetInput.requestFocus();
-                    } else {
-                        targetInput.setText(val);
-                        targetInput.setVisibility(View.GONE);
-                    }
-                }
-            });
-            buttons.add(btn);
-            boxRow.addView(btn);
-        }
-        return boxRow;
-    }
-
-    private void showAddEditMedicationDialog(final Medication existingMed) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle(existingMed == null ? "Add Eye Drop" : "Edit Eye Drop");
-
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(36, 20, 36, 20);
-        scroll.addView(layout);
-
-        final EditText etName = new EditText(this);
-        etName.setHint("Drop Name (e.g., Pred Forte, Moxifloxacin)");
-        if (existingMed != null) etName.setText(existingMed.getName());
-        layout.addView(etName);
-
-        // Eye Selector (Pink = Left, Green = Right)
-        final RadioGroup rgEye = new RadioGroup(this);
-        rgEye.setOrientation(RadioGroup.HORIZONTAL);
-        final RadioButton rbLeft = new RadioButton(this);
-        rbLeft.setText("👁 LEFT EYE (Pink)");
-        rbLeft.setTextColor(Color.parseColor("#D81B60"));
-        final RadioButton rbRight = new RadioButton(this);
-        rbRight.setText("👁 RIGHT EYE (Green)");
-        rbRight.setTextColor(Color.parseColor("#2E7D32"));
-        rgEye.addView(rbLeft);
-        rgEye.addView(rbRight);
-        if (existingMed == null || Medication.EYE_LEFT.equalsIgnoreCase(existingMed.getTargetEye())) {
-            rbLeft.setChecked(true);
-        } else {
-            rbRight.setChecked(true);
-        }
-        layout.addView(rgEye);
-
-        // Bottle Cap Color Picker
-        TextView tvCapLabel = new TextView(this);
-        tvCapLabel.setText("BOTTLE CAP COLOR:");
-        tvCapLabel.setTextSize(12);
-        tvCapLabel.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvCapLabel.setPadding(0, 10, 0, 4);
-        layout.addView(tvCapLabel);
-
-        final String[] capNames = {"Pink Cap (Steroid)", "Tan Cap (Antibiotic)", "Grey Cap (NSAID)", "Teal Cap (Pressure)", "White Cap (Lubricant)"};
-        final String[] capHexes = {"#EC4899", "#D97706", "#94A3B8", "#14B8A6", "#E2E8F0"};
-        final Spinner spCapColor = new Spinner(this);
-        ArrayAdapter<String> capAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, capNames);
-        spCapColor.setAdapter(capAdapter);
-        if (existingMed != null && existingMed.getCapColorName() != null) {
-            for (int i = 0; i < capNames.length; i++) {
-                if (capNames[i].startsWith(existingMed.getCapColorName().split(" ")[0])) {
-                    spCapColor.setSelection(i);
-                    break;
-                }
-            }
-        }
-        layout.addView(spCapColor);
-
-        // Start Date & First Dose Time
-        final Calendar cal = Calendar.getInstance();
-        final String[] startDateHolder = {existingMed != null ? existingMed.getStartDate() : DateUtils.getTodayDateStr()};
-        final int[] startMinHolder = {existingMed != null ? existingMed.getStartMinute() : 480};
-
-        final Button btnStartDate = new Button(this);
-        btnStartDate.setText("📅 Start Date: " + startDateHolder[0]);
-        layout.addView(btnStartDate);
-
-        final Button btnStartTime = new Button(this);
-        btnStartTime.setText("⏰ First Dose Time: " + DateUtils.formatMinute(startMinHolder[0]));
-        layout.addView(btnStartTime);
-
-        btnStartDate.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Date d = DateUtils.parseDate(startDateHolder[0]);
-                cal.setTime(d);
-                new DatePickerDialog(MainActivity.this, new DatePickerDialog.OnDateSetListener() {
-                    @Override
-                    public void onDateSet(DatePicker view, int year, int month, int dayOfMonth) {
-                        Calendar chosen = Calendar.getInstance();
-                        chosen.set(year, month, dayOfMonth);
-                        startDateHolder[0] = DateUtils.formatDate(chosen.getTime());
-                        btnStartDate.setText("📅 Start Date: " + startDateHolder[0]);
-                    }
-                }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show();
-            }
-        });
-
-        btnStartTime.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                new TimePickerDialog(MainActivity.this, new TimePickerDialog.OnTimeSetListener() {
-                    @Override
-                    public void onTimeSet(TimePicker view, int hourOfDay, int minute) {
-                        startMinHolder[0] = hourOfDay * 60 + minute;
-                        btnStartTime.setText("⏰ First Dose Time: " + DateUtils.formatMinute(startMinHolder[0]));
-                    }
-                }, startMinHolder[0] / 60, startMinHolder[0] % 60, false).show();
-            }
-        });
-
-        // Schedule Type: Fixed vs Weekly Taper
-        TextView tvModeTitle = new TextView(this);
-        tvModeTitle.setText("SCHEDULE TYPE:");
-        tvModeTitle.setTextSize(12);
-        tvModeTitle.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvModeTitle.setPadding(0, 12, 0, 4);
-        layout.addView(tvModeTitle);
-
-        final RadioGroup rgMode = new RadioGroup(this);
-        rgMode.setOrientation(RadioGroup.HORIZONTAL);
-        final RadioButton rbFixed = new RadioButton(this);
-        rbFixed.setText("Fixed Daily");
-        final RadioButton rbTaper = new RadioButton(this);
-        rbTaper.setText("Weekly Taper");
-        rgMode.addView(rbFixed);
-        rgMode.addView(rbTaper);
-        layout.addView(rgMode);
-
-        // FIXED SCHEDULE BOXES (Total Days empty by default, Drops/Day & Hours as boxes + Manual)
-        final LinearLayout layoutFixed = new LinearLayout(this);
-        layoutFixed.setOrientation(LinearLayout.VERTICAL);
-
-        TextView tvDaysLbl = new TextView(this);
-        tvDaysLbl.setText("TOTAL DAYS (Tap a box or enter manually):");
-        tvDaysLbl.setTextSize(11);
-        tvDaysLbl.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvDaysLbl.setPadding(0, 8, 0, 2);
-        layoutFixed.addView(tvDaysLbl);
-
-        final EditText etDays = new EditText(this);
-        etDays.setHint("Enter total days (e.g. 14)");
-        etDays.setInputType(InputType.TYPE_CLASS_NUMBER);
-        if (existingMed != null) etDays.setText(String.valueOf(existingMed.getTotalDays()));
-        layoutFixed.addView(createPresetBoxRow(
-                new String[]{"7d", "14d", "21d", "30d", "42d"},
-                new String[]{"7", "14", "21", "30", "42"},
-                etDays,
-                existingMed != null ? String.valueOf(existingMed.getTotalDays()) : ""
-        ));
-        layoutFixed.addView(etDays);
-
-        TextView tvFreqLbl = new TextView(this);
-        tvFreqLbl.setText("DROPS PER DAY:");
-        tvFreqLbl.setTextSize(11);
-        tvFreqLbl.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvFreqLbl.setPadding(0, 8, 0, 2);
-        layoutFixed.addView(tvFreqLbl);
-
-        final EditText etFreq = new EditText(this);
-        etFreq.setHint("Enter drops per day");
-        etFreq.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etFreq.setVisibility(View.GONE);
-        String initFreq = existingMed != null ? String.valueOf(existingMed.getFrequencyPerDay()) : "3";
-        etFreq.setText(initFreq);
-        layoutFixed.addView(createPresetBoxRow(
-                new String[]{"1", "2", "3", "4", "5", "Manual"},
-                new String[]{"1", "2", "3", "4", "5", "MANUAL"},
-                etFreq,
-                initFreq
-        ));
-        layoutFixed.addView(etFreq);
-
-        TextView tvHoursLbl = new TextView(this);
-        tvHoursLbl.setText("HOURS BETWEEN DROPS:");
-        tvHoursLbl.setTextSize(11);
-        tvHoursLbl.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvHoursLbl.setPadding(0, 8, 0, 2);
-        layoutFixed.addView(tvHoursLbl);
-
-        final EditText etIntervalHours = new EditText(this);
-        etIntervalHours.setHint("Enter hours between drops");
-        etIntervalHours.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etIntervalHours.setVisibility(View.GONE);
-        String initHours = existingMed != null ? String.valueOf(Math.max(1, existingMed.getIntervalMinutes() / 60)) : "4";
-        etIntervalHours.setText(initHours);
-        layoutFixed.addView(createPresetBoxRow(
-                new String[]{"1h", "2h", "3h", "4h", "5h", "Manual"},
-                new String[]{"1", "2", "3", "4", "5", "MANUAL"},
-                etIntervalHours,
-                initHours
-        ));
-        layoutFixed.addView(etIntervalHours);
-
-        layout.addView(layoutFixed);
-
-        // WEEKLY TAPER BOXES + MANUAL
-        final LinearLayout layoutTaper = new LinearLayout(this);
-        layoutTaper.setOrientation(LinearLayout.VERTICAL);
-        layoutTaper.setVisibility(View.GONE);
-
-        TextView tvTaperLbl = new TextView(this);
-        tvTaperLbl.setText("WEEKLY TAPER STEP-DOWN (Drops per day each week):");
-        tvTaperLbl.setTextSize(11);
-        tvTaperLbl.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvTaperLbl.setPadding(0, 8, 0, 2);
-        layoutTaper.addView(tvTaperLbl);
-
-        final EditText etTaperCsv = new EditText(this);
-        etTaperCsv.setHint("e.g. 6,5,4,3,2,1");
-        etTaperCsv.setVisibility(View.GONE);
-        String initTaper = (existingMed != null && existingMed.getWeeklyTaperCsv() != null && !existingMed.getWeeklyTaperCsv().isEmpty())
-                ? existingMed.getWeeklyTaperCsv() : "6,5,4,3,2,1";
-        etTaperCsv.setText(initTaper);
-
-        layoutTaper.addView(createPresetBoxRow(
-                new String[]{"6-5-4-3-2-1", "4-3-2-1", "3-2-1", "Manual"},
-                new String[]{"6,5,4,3,2,1", "4,3,2,1", "3,2,1", "MANUAL"},
-                etTaperCsv,
-                initTaper
-        ));
-        layoutTaper.addView(etTaperCsv);
-
-        layout.addView(layoutTaper);
-
-        boolean isTaperInit = existingMed != null && Medication.TYPE_TAPER.equalsIgnoreCase(existingMed.getScheduleType());
-        if (isTaperInit) {
-            rbTaper.setChecked(true);
-            layoutFixed.setVisibility(View.GONE);
-            layoutTaper.setVisibility(View.VISIBLE);
-        } else {
-            rbFixed.setChecked(true);
-        }
-
-        rgMode.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(RadioGroup group, int checkedId) {
-                boolean taper = (checkedId == rbTaper.getId());
-                layoutFixed.setVisibility(taper ? View.GONE : View.VISIBLE);
-                layoutTaper.setVisibility(taper ? View.VISIBLE : View.GONE);
-            }
-        });
-
-        // Same-Eye Delay Boxes + Manual
-        TextView tvDelayLabel = new TextView(this);
-        tvDelayLabel.setText("DELAY BETWEEN DROPS IN SAME EYE (MINUTES):");
-        tvDelayLabel.setTextSize(11);
-        tvDelayLabel.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvDelayLabel.setPadding(0, 10, 0, 2);
-        layout.addView(tvDelayLabel);
-
-        final EditText etStaggerDelay = new EditText(this);
-        etStaggerDelay.setHint("Minutes delay");
-        etStaggerDelay.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etStaggerDelay.setVisibility(View.GONE);
-        String initDelay = existingMed != null ? String.valueOf(existingMed.getStaggerDelayMinutes()) : "5";
-        etStaggerDelay.setText(initDelay);
-        layout.addView(createPresetBoxRow(
-                new String[]{"3m", "5m", "10m", "15m", "Manual"},
-                new String[]{"3", "5", "10", "15", "MANUAL"},
-                etStaggerDelay,
-                initDelay
-        ));
-        layout.addView(etStaggerDelay);
-
-        builder.setView(scroll);
-        builder.setPositiveButton("SAVE EYE DROP", new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                String name = etName.getText().toString().trim();
-                if (TextUtils.isEmpty(name)) name = "Eye Drop";
-
-                String selectedEye = rbLeft.isChecked() ? Medication.EYE_LEFT : Medication.EYE_RIGHT;
-                int capIdx = spCapColor.getSelectedItemPosition();
-                String capName = capNames[capIdx].split(" \\(")[0];
-                String capHex = capHexes[capIdx];
-
-                int staggerMins = 5;
-                try {
-                    staggerMins = Math.max(1, Integer.parseInt(etStaggerDelay.getText().toString().trim()));
-                } catch (Exception ignored) {}
-
-                Medication med = existingMed != null ? existingMed : new Medication();
-                med.setName(name);
-                med.setTargetEye(selectedEye);
-                med.setStartDate(startDateHolder[0]);
-                med.setStartMinute(startMinHolder[0]);
-                med.setStaggerDelayMinutes(staggerMins);
-                med.setCapColorName(capName);
-                med.setCapColorHex(capHex);
-
-                if (rbTaper.isChecked()) {
-                    String taperStr = etTaperCsv.getText().toString().trim();
-                    List<Integer> weeks = DateUtils.csvToMinutes(taperStr);
-                    if (weeks.isEmpty()) {
-                        taperStr = "6,5,4,3,2,1";
-                        weeks = DateUtils.csvToMinutes(taperStr);
-                    }
-                    int totalDays = weeks.size() * 7;
-                    med.setScheduleType(Medication.TYPE_TAPER);
-                    med.setWeeklyTaperCsv(taperStr);
-                    med.setFrequencyPerDay(weeks.get(0));
-                    med.setIntervalMinutes(150);
-                    med.setTotalDays(totalDays);
-                    med.setEndDate(DateUtils.addDays(startDateHolder[0], totalDays - 1));
-                } else {
-                    int durationDays = 14;
-                    try {
-                        String dStr = etDays.getText().toString().trim();
-                        if (!dStr.isEmpty()) durationDays = Math.max(1, Integer.parseInt(dStr));
-                    } catch (Exception ignored) {}
-
-                    int dropsPerDay = 3;
-                    try {
-                        dropsPerDay = Math.max(1, Integer.parseInt(etFreq.getText().toString().trim()));
-                    } catch (Exception ignored) {}
-
-                    int intervalHrs = 4;
-                    try {
-                        intervalHrs = Math.max(1, Integer.parseInt(etIntervalHours.getText().toString().trim()));
-                    } catch (Exception ignored) {}
-
-                    med.setScheduleType(Medication.TYPE_FIXED);
-                    med.setFrequencyPerDay(dropsPerDay);
-                    med.setIntervalMinutes(intervalHrs * 60);
-                    med.setDoseTimesCsv(DateUtils.minutesToCsv(DateUtils.generateDoseTimes(dropsPerDay, startMinHolder[0], intervalHrs * 60)));
-                    med.setTotalDays(durationDays);
-                    med.setEndDate(DateUtils.addDays(startDateHolder[0], durationDays - 1));
-                }
-
-                if (existingMed == null) {
-                    dbHelper.insertMedication(med);
-                } else {
-                    dbHelper.updateMedication(med);
-                }
-
-                refreshAllData();
-                AlarmReceiver.scheduleNextAlarms(MainActivity.this);
-                Toast.makeText(MainActivity.this, "Eye drop schedule saved!", Toast.LENGTH_SHORT).show();
-            }
-        });
-        builder.setNegativeButton("Cancel", null);
-        builder.show();
-    }
-}
-EOF
-
-echo "3-Tab Post-Op UI and Lock-Screen Alarm setup successfully."
+            tvProg.setTextColor(Color
