@@ -69,8 +69,8 @@ android {
         applicationId "com.example.eyedropreminder"
         minSdk 26
         targetSdk 34
-        versionCode 3
-        versionName "3.0"
+        versionCode 4
+        versionName "4.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -124,6 +124,8 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
         android:allowBackup="true"
@@ -143,6 +145,15 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".AlarmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.EyeDropReminder" />
 
         <receiver
             android:name=".AlarmReceiver"
@@ -169,7 +180,8 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
 
         <service
             android:name=".AlarmSoundService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
     </application>
 </manifest>
@@ -188,7 +200,8 @@ cat << 'EOF' > app/src/main/res/values/themes.xml
         <item name="colorPrimary">#1565C0</item>
         <item name="colorPrimaryVariant">#0D47A1</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="android:statusBarColor">#0F172A</item>
+        <item name="android:statusBarColor">#0B1120</item>
+        <item name="android:navigationBarColor">#0F172A</item>
     </style>
 </resources>
 EOF

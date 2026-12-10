@@ -26,10 +26,6 @@ public class DateUtils {
         return sdf.format(new Date());
     }
 
-    public static String getTodayDateString() {
-        return getTodayDateStr();
-    }
-
     public static String formatDate(Date date) {
         if (date == null) return getTodayDateStr();
         SimpleDateFormat sdf = new SimpleDateFormat(DATE_FORMAT, Locale.US);
@@ -81,28 +77,36 @@ public class DateUtils {
         return String.format(Locale.US, "%d:%02d %s", displayHour, minute, amPm);
     }
 
-    public static String getFormattedTime(int minuteOfDay) {
-        return formatMinute(minuteOfDay);
-    }
-
     public static String formatDisplayDate(String dateStr) {
         try {
+            if (getTodayDateStr().equals(dateStr)) {
+                return "Today";
+            }
+            if (addDays(getTodayDateStr(), -1).equals(dateStr)) {
+                return "Yesterday";
+            }
+            if (addDays(getTodayDateStr(), 1).equals(dateStr)) {
+                return "Tomorrow";
+            }
             SimpleDateFormat sdf = new SimpleDateFormat(DATE_FORMAT, Locale.US);
             Date d = sdf.parse(dateStr);
-            SimpleDateFormat displayFormat = new SimpleDateFormat("MMM d, yyyy", Locale.US);
+            SimpleDateFormat displayFormat = new SimpleDateFormat("EEE, MMM d", Locale.US);
             return displayFormat.format(d);
         } catch (Exception e) {
             return dateStr;
         }
     }
 
-    public static List<Integer> generateStandardDoseTimes(int dropsPerDay, int startHour, int intervalHours) {
+    public static List<Integer> generateDoseTimes(int dropsPerDay, int startMinute, int intervalMinutes) {
         List<Integer> list = new ArrayList<>();
         if (dropsPerDay <= 0) dropsPerDay = 1;
-        int currentMinute = startHour * 60;
+        if (intervalMinutes <= 0) {
+            intervalMinutes = Math.max(60, (14 * 60) / Math.max(1, dropsPerDay - 1));
+        }
+        int currentMinute = startMinute;
         for (int i = 0; i < dropsPerDay; i++) {
             list.add(currentMinute % 1440);
-            currentMinute += (intervalHours * 60);
+            currentMinute += intervalMinutes;
         }
         return list;
     }
@@ -131,71 +135,10 @@ public class DateUtils {
 }
 EOF
 
-# 2. MedPhase.java
-cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/MedPhase.java
-package com.example.eyedropreminder;
-
-import java.util.List;
-
-public class MedPhase {
-    private long id;
-    private long medId;
-    private int phaseNumber;
-    private String phaseName;
-    private int frequencyPerDay;
-    private int durationDays;
-    private String startDate;
-    private String endDate;
-    private String doseTimesCsv;
-
-    public MedPhase() {}
-
-    public MedPhase(int phaseNumber, String phaseName, int frequencyPerDay, int durationDays, String doseTimesCsv) {
-        this.phaseNumber = phaseNumber;
-        this.phaseName = phaseName;
-        this.frequencyPerDay = frequencyPerDay;
-        this.durationDays = durationDays;
-        this.doseTimesCsv = doseTimesCsv;
-    }
-
-    public long getId() { return id; }
-    public void setId(long id) { this.id = id; }
-
-    public long getMedId() { return medId; }
-    public void setMedId(long medId) { this.medId = medId; }
-
-    public int getPhaseNumber() { return phaseNumber; }
-    public void setPhaseNumber(int phaseNumber) { this.phaseNumber = phaseNumber; }
-
-    public String getPhaseName() { return phaseName; }
-    public void setPhaseName(String phaseName) { this.phaseName = phaseName; }
-
-    public int getFrequencyPerDay() { return frequencyPerDay; }
-    public void setFrequencyPerDay(int frequencyPerDay) { this.frequencyPerDay = frequencyPerDay; }
-
-    public int getDurationDays() { return durationDays; }
-    public void setDurationDays(int durationDays) { this.durationDays = durationDays; }
-
-    public String getStartDate() { return startDate; }
-    public void setStartDate(String startDate) { this.startDate = startDate; }
-
-    public String getEndDate() { return endDate; }
-    public void setEndDate(String endDate) { this.endDate = endDate; }
-
-    public String getDoseTimesCsv() { return doseTimesCsv; }
-    public void setDoseTimesCsv(String doseTimesCsv) { this.doseTimesCsv = doseTimesCsv; }
-
-    public List<Integer> getDoseTimes() {
-        return DateUtils.csvToMinutes(doseTimesCsv);
-    }
-}
-EOF
-
-# 3. Medication.java
+# 2. Medication.java
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/Medication.java
 package com.example.eyedropreminder;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public class Medication {
@@ -213,12 +156,14 @@ public class Medication {
     private String endDate;
     private int totalDays;
     private int frequencyPerDay;
-    private int intervalHours;
+    private int startMinute = 480;
+    private int intervalMinutes = 240;
     private String doseTimesCsv;
+    private String weeklyTaperCsv; // e.g., "6,5,4,3,2,1"
     private int staggerDelayMinutes = 5;
-    private String colorHex;
+    private String capColorName = "Pink Cap";
+    private String capColorHex = "#EC4899";
     private boolean isActive = true;
-    private List<MedPhase> phases = new ArrayList<>();
 
     public Medication() {}
 
@@ -230,9 +175,6 @@ public class Medication {
 
     public String getTargetEye() { return targetEye; }
     public void setTargetEye(String targetEye) { this.targetEye = targetEye; }
-
-    public String getEye() { return targetEye; }
-    public void setEye(String eye) { this.targetEye = eye; }
 
     public String getScheduleType() { return scheduleType; }
     public void setScheduleType(String scheduleType) { this.scheduleType = scheduleType; }
@@ -249,40 +191,72 @@ public class Medication {
     public int getFrequencyPerDay() { return frequencyPerDay; }
     public void setFrequencyPerDay(int frequencyPerDay) { this.frequencyPerDay = frequencyPerDay; }
 
-    public int getDailyDoseCount() { return frequencyPerDay; }
-    public void setDailyDoseCount(int count) { this.frequencyPerDay = count; }
+    public int getStartMinute() { return startMinute; }
+    public void setStartMinute(int startMinute) { this.startMinute = startMinute; }
 
-    public int getIntervalHours() { return intervalHours; }
-    public void setIntervalHours(int intervalHours) { this.intervalHours = intervalHours; }
+    public int getIntervalMinutes() { return intervalMinutes; }
+    public void setIntervalMinutes(int intervalMinutes) { this.intervalMinutes = intervalMinutes; }
 
     public String getDoseTimesCsv() { return doseTimesCsv; }
     public void setDoseTimesCsv(String doseTimesCsv) { this.doseTimesCsv = doseTimesCsv; }
 
+    public String getWeeklyTaperCsv() { return weeklyTaperCsv; }
+    public void setWeeklyTaperCsv(String weeklyTaperCsv) { this.weeklyTaperCsv = weeklyTaperCsv; }
+
     public int getStaggerDelayMinutes() { return staggerDelayMinutes; }
     public void setStaggerDelayMinutes(int staggerDelayMinutes) { this.staggerDelayMinutes = staggerDelayMinutes; }
 
-    public String getColorHex() { return colorHex; }
-    public void setColorHex(String colorHex) { this.colorHex = colorHex; }
+    public String getCapColorName() { return capColorName; }
+    public void setCapColorName(String capColorName) { this.capColorName = capColorName; }
+
+    public String getCapColorHex() { return capColorHex; }
+    public void setCapColorHex(String capColorHex) { this.capColorHex = capColorHex; }
 
     public boolean isActive() { return isActive; }
     public void setActive(boolean active) { isActive = active; }
 
-    public List<MedPhase> getPhases() { return phases; }
-    public void setPhases(List<MedPhase> phases) { this.phases = phases; }
-
-    public List<Integer> getDoseTimes() {
-        return DateUtils.csvToMinutes(doseTimesCsv);
+    public List<Integer> getWeeklyTaperList() {
+        return DateUtils.csvToMinutes(weeklyTaperCsv);
     }
 
-    public void setDoseTimes(List<Integer> list) {
-        this.doseTimesCsv = DateUtils.minutesToCsv(list);
+    public int getEffectiveFrequencyForDay(int dayNumber) {
+        if (TYPE_TAPER.equalsIgnoreCase(scheduleType)) {
+            List<Integer> weeks = getWeeklyTaperList();
+            if (!weeks.isEmpty()) {
+                int weekIndex = Math.max(0, (dayNumber - 1) / 7);
+                if (weekIndex >= weeks.size()) {
+                    weekIndex = weeks.size() - 1;
+                }
+                return Math.max(1, weeks.get(weekIndex));
+            }
+        }
+        return Math.max(1, frequencyPerDay);
+    }
+
+    public List<Integer> getEffectiveDoseTimesForDay(int dayNumber) {
+        int dropsToday = getEffectiveFrequencyForDay(dayNumber);
+        if (!TYPE_TAPER.equalsIgnoreCase(scheduleType)) {
+            List<Integer> saved = DateUtils.csvToMinutes(doseTimesCsv);
+            if (saved != null && saved.size() == dropsToday) {
+                return saved;
+            }
+        }
+        int effectiveInterval = intervalMinutes;
+        if (dropsToday > 1 && (startMinute + (dropsToday - 1) * effectiveInterval) > 1380) {
+            effectiveInterval = Math.max(60, (1350 - startMinute) / (dropsToday - 1));
+        }
+        return DateUtils.generateDoseTimes(dropsToday, startMinute, effectiveInterval);
     }
 }
 EOF
 
-# 4. DailyReminderItem.java
+# 3. DailyReminderItem.java
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/DailyReminderItem.java
 package com.example.eyedropreminder;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 public class DailyReminderItem {
     public static final String STATUS_UPCOMING = "UPCOMING";
@@ -292,6 +266,8 @@ public class DailyReminderItem {
     private long medId;
     private String medName;
     private String eye;
+    private String capColorName;
+    private String capColorHex;
     private int doseIndex;
     private int originalScheduledMinute;
     private int scheduledMinute;
@@ -316,8 +292,11 @@ public class DailyReminderItem {
     public String getEye() { return eye; }
     public void setEye(String eye) { this.eye = eye; }
 
-    public String getTargetEye() { return eye; }
-    public void setTargetEye(String eye) { this.eye = eye; }
+    public String getCapColorName() { return capColorName; }
+    public void setCapColorName(String capColorName) { this.capColorName = capColorName; }
+
+    public String getCapColorHex() { return capColorHex; }
+    public void setCapColorHex(String capColorHex) { this.capColorHex = capColorHex; }
 
     public int getDoseIndex() { return doseIndex; }
     public void setDoseIndex(int doseIndex) { this.doseIndex = doseIndex; }
@@ -338,14 +317,12 @@ public class DailyReminderItem {
     public void setStatus(String status) { this.status = status; }
 
     public String getTakenTimestamp() { return takenTimestamp; }
-    public void setTakenTimestamp(String takenTimestamp) { this.takenTimestamp = takenTimestamp; }
-
     public void setTakenTimestamp(long millis) {
         if (millis <= 0) {
             this.takenTimestamp = null;
         } else {
-            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.US);
-            this.takenTimestamp = sdf.format(new java.util.Date(millis));
+            SimpleDateFormat sdf = new SimpleDateFormat("h:mm a", Locale.US);
+            this.takenTimestamp = sdf.format(new Date(millis));
         }
     }
 
@@ -366,12 +343,12 @@ public class DailyReminderItem {
 
     public int getNotificationId() {
         int eyePrefix = Medication.EYE_LEFT.equalsIgnoreCase(eye) ? 100000 : 200000;
-        return eyePrefix + (int)((medId % 100) * 1000) + (scheduledMinute % 1440);
+        return eyePrefix + (int)((medId % 100) * 1000) + (doseIndex * 10) + (scheduledMinute % 10);
     }
 }
 EOF
 
-# 5. DatabaseHelper.java
+# 4. DatabaseHelper.java
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/DatabaseHelper.java
 package com.example.eyedropreminder;
 
@@ -391,8 +368,8 @@ import java.util.List;
 import java.util.Map;
 
 public class DatabaseHelper extends SQLiteOpenHelper {
-    private static final String DATABASE_NAME = "eyedrop_recovery_v5.db";
-    private static final int DATABASE_VERSION = 5;
+    private static final String DATABASE_NAME = "eyedrop_recovery_v6.db";
+    private static final int DATABASE_VERSION = 6;
     private static DatabaseHelper instance;
 
     public static synchronized DatabaseHelper getInstance(Context context) {
@@ -417,23 +394,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "end_date TEXT NOT NULL," +
                 "total_days INTEGER NOT NULL DEFAULT 14," +
                 "frequency_per_day INTEGER NOT NULL DEFAULT 3," +
-                "interval_hours INTEGER NOT NULL DEFAULT 4," +
+                "start_minute INTEGER NOT NULL DEFAULT 480," +
+                "interval_minutes INTEGER NOT NULL DEFAULT 240," +
                 "dose_times_csv TEXT," +
+                "weekly_taper_csv TEXT," +
                 "stagger_delay_minutes INTEGER NOT NULL DEFAULT 5," +
-                "color_hex TEXT," +
+                "cap_color_name TEXT DEFAULT 'Pink Cap'," +
+                "cap_color_hex TEXT DEFAULT '#EC4899'," +
                 "is_active INTEGER NOT NULL DEFAULT 1," +
                 "created_at INTEGER NOT NULL DEFAULT 0)");
-
-        db.execSQL("CREATE TABLE IF NOT EXISTS med_phases (" +
-                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
-                "med_id INTEGER NOT NULL," +
-                "phase_number INTEGER NOT NULL," +
-                "phase_name TEXT," +
-                "frequency_per_day INTEGER NOT NULL," +
-                "duration_days INTEGER NOT NULL," +
-                "start_date TEXT NOT NULL," +
-                "end_date TEXT NOT NULL," +
-                "dose_times_csv TEXT)");
 
         db.execSQL("CREATE TABLE IF NOT EXISTS daily_logs (" +
                 "id INTEGER PRIMARY KEY AUTOINCREMENT," +
@@ -452,13 +421,30 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         db.execSQL("DROP TABLE IF EXISTS daily_logs");
-        db.execSQL("DROP TABLE IF EXISTS med_phases");
         db.execSQL("DROP TABLE IF EXISTS medications");
         onCreate(db);
     }
 
     private void seedDefaultMedications(SQLiteDatabase db) {
         String today = DateUtils.getTodayDateStr();
+
+        ContentValues pred = new ContentValues();
+        pred.put("name", "Pred Forte (Steroid)");
+        pred.put("target_eye", Medication.EYE_LEFT);
+        pred.put("schedule_type", Medication.TYPE_TAPER);
+        pred.put("start_date", today);
+        pred.put("end_date", DateUtils.addDays(today, 41));
+        pred.put("total_days", 42);
+        pred.put("frequency_per_day", 6);
+        pred.put("start_minute", 480);
+        pred.put("interval_minutes", 150);
+        pred.put("weekly_taper_csv", "6,5,4,3,2,1");
+        pred.put("stagger_delay_minutes", 5);
+        pred.put("cap_color_name", "Pink Cap");
+        pred.put("cap_color_hex", "#EC4899");
+        pred.put("is_active", 1);
+        pred.put("created_at", System.currentTimeMillis());
+        db.insert("medications", null, pred);
 
         ContentValues moxi = new ContentValues();
         moxi.put("name", "Moxifloxacin (Antibiotic)");
@@ -468,68 +454,49 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         moxi.put("end_date", DateUtils.addDays(today, 13));
         moxi.put("total_days", 14);
         moxi.put("frequency_per_day", 3);
-        moxi.put("interval_hours", 5);
+        moxi.put("start_minute", 480);
+        moxi.put("interval_minutes", 300);
         moxi.put("dose_times_csv", "480,780,1080");
         moxi.put("stagger_delay_minutes", 5);
-        moxi.put("color_hex", "#D81B60");
+        moxi.put("cap_color_name", "Tan Cap");
+        moxi.put("cap_color_hex", "#D97706");
         moxi.put("is_active", 1);
-        moxi.put("created_at", System.currentTimeMillis());
+        moxi.put("created_at", System.currentTimeMillis() + 10);
         db.insert("medications", null, moxi);
 
-        ContentValues pred = new ContentValues();
-        pred.put("name", "Pred Forte (Steroid)");
-        pred.put("target_eye", Medication.EYE_LEFT);
-        pred.put("schedule_type", Medication.TYPE_FIXED);
-        pred.put("start_date", today);
-        pred.put("end_date", DateUtils.addDays(today, 27));
-        pred.put("total_days", 28);
-        pred.put("frequency_per_day", 4);
-        pred.put("interval_hours", 4);
-        pred.put("dose_times_csv", "480,720,960,1200");
-        pred.put("stagger_delay_minutes", 5);
-        pred.put("color_hex", "#D81B60");
-        pred.put("is_active", 1);
-        pred.put("created_at", System.currentTimeMillis() + 10);
-        db.insert("medications", null, pred);
+        ContentValues tears = new ContentValues();
+        tears.put("name", "Refresh Tears (Lubricant)");
+        tears.put("target_eye", Medication.EYE_RIGHT);
+        tears.put("schedule_type", Medication.TYPE_FIXED);
+        tears.put("start_date", today);
+        tears.put("end_date", DateUtils.addDays(today, 29));
+        tears.put("total_days", 30);
+        tears.put("frequency_per_day", 3);
+        tears.put("start_minute", 480);
+        tears.put("interval_minutes", 300);
+        tears.put("dose_times_csv", "480,780,1080");
+        tears.put("stagger_delay_minutes", 5);
+        tears.put("cap_color_name", "White Cap");
+        tears.put("cap_color_hex", "#E2E8F0");
+        tears.put("is_active", 1);
+        tears.put("created_at", System.currentTimeMillis() + 20);
+        db.insert("medications", null, tears);
     }
 
     public synchronized long insertMedication(Medication med) {
         SQLiteDatabase db = getWritableDatabase();
-        ContentValues cv = new ContentValues();
-        cv.put("name", med.getName());
-        cv.put("target_eye", med.getTargetEye());
-        cv.put("schedule_type", med.getScheduleType());
-        cv.put("start_date", med.getStartDate());
-        cv.put("end_date", med.getEndDate());
-        cv.put("total_days", med.getTotalDays());
-        cv.put("frequency_per_day", med.getFrequencyPerDay());
-        cv.put("interval_hours", med.getIntervalHours());
-        cv.put("dose_times_csv", med.getDoseTimesCsv());
-        cv.put("stagger_delay_minutes", med.getStaggerDelayMinutes());
-        cv.put("color_hex", med.getColorHex());
-        cv.put("is_active", med.isActive() ? 1 : 0);
+        ContentValues cv = toContentValues(med);
         cv.put("created_at", System.currentTimeMillis());
-
-        long medId = db.insert("medications", null, cv);
-        if (medId != -1 && med.getPhases() != null && !med.getPhases().isEmpty()) {
-            for (MedPhase p : med.getPhases()) {
-                ContentValues pcv = new ContentValues();
-                pcv.put("med_id", medId);
-                pcv.put("phase_number", p.getPhaseNumber());
-                pcv.put("phase_name", p.getPhaseName());
-                pcv.put("frequency_per_day", p.getFrequencyPerDay());
-                pcv.put("duration_days", p.getDurationDays());
-                pcv.put("start_date", p.getStartDate());
-                pcv.put("end_date", p.getEndDate());
-                pcv.put("dose_times_csv", p.getDoseTimesCsv());
-                db.insert("med_phases", null, pcv);
-            }
-        }
-        return medId;
+        return db.insert("medications", null, cv);
     }
 
     public synchronized void updateMedication(Medication med) {
         SQLiteDatabase db = getWritableDatabase();
+        ContentValues cv = toContentValues(med);
+        db.update("medications", cv, "id = ?", new String[]{String.valueOf(med.getId())});
+    }
+
+    private ContentValues toContentValues(Medication med) {
         ContentValues cv = new ContentValues();
         cv.put("name", med.getName());
         cv.put("target_eye", med.getTargetEye());
@@ -538,33 +505,20 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         cv.put("end_date", med.getEndDate());
         cv.put("total_days", med.getTotalDays());
         cv.put("frequency_per_day", med.getFrequencyPerDay());
-        cv.put("interval_hours", med.getIntervalHours());
+        cv.put("start_minute", med.getStartMinute());
+        cv.put("interval_minutes", med.getIntervalMinutes());
         cv.put("dose_times_csv", med.getDoseTimesCsv());
+        cv.put("weekly_taper_csv", med.getWeeklyTaperCsv());
         cv.put("stagger_delay_minutes", med.getStaggerDelayMinutes());
-
-        db.update("medications", cv, "id = ?", new String[]{String.valueOf(med.getId())});
-        db.delete("med_phases", "med_id = ?", new String[]{String.valueOf(med.getId())});
-
-        if (med.getPhases() != null && !med.getPhases().isEmpty()) {
-            for (MedPhase p : med.getPhases()) {
-                ContentValues pcv = new ContentValues();
-                pcv.put("med_id", med.getId());
-                pcv.put("phase_number", p.getPhaseNumber());
-                pcv.put("phase_name", p.getPhaseName());
-                pcv.put("frequency_per_day", p.getFrequencyPerDay());
-                pcv.put("duration_days", p.getDurationDays());
-                pcv.put("start_date", p.getStartDate());
-                pcv.put("end_date", p.getEndDate());
-                pcv.put("dose_times_csv", p.getDoseTimesCsv());
-                db.insert("med_phases", null, pcv);
-            }
-        }
+        cv.put("cap_color_name", med.getCapColorName());
+        cv.put("cap_color_hex", med.getCapColorHex());
+        cv.put("is_active", med.isActive() ? 1 : 0);
+        return cv;
     }
 
     public synchronized void deleteMedication(long medId) {
         SQLiteDatabase db = getWritableDatabase();
         db.delete("medications", "id = ?", new String[]{String.valueOf(medId)});
-        db.delete("med_phases", "med_id = ?", new String[]{String.valueOf(medId)});
         db.delete("daily_logs", "med_id = ?", new String[]{String.valueOf(medId)});
     }
 
@@ -591,16 +545,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         m.setEndDate(c.getString(c.getColumnIndexOrThrow("end_date")));
         m.setTotalDays(c.getInt(c.getColumnIndexOrThrow("total_days")));
         m.setFrequencyPerDay(c.getInt(c.getColumnIndexOrThrow("frequency_per_day")));
-        m.setIntervalHours(c.getInt(c.getColumnIndexOrThrow("interval_hours")));
+        m.setStartMinute(c.getInt(c.getColumnIndexOrThrow("start_minute")));
+        m.setIntervalMinutes(c.getInt(c.getColumnIndexOrThrow("interval_minutes")));
         m.setDoseTimesCsv(c.getString(c.getColumnIndexOrThrow("dose_times_csv")));
+        m.setWeeklyTaperCsv(c.getString(c.getColumnIndexOrThrow("weekly_taper_csv")));
         m.setStaggerDelayMinutes(c.getInt(c.getColumnIndexOrThrow("stagger_delay_minutes")));
-        m.setColorHex(c.getString(c.getColumnIndexOrThrow("color_hex")));
+        m.setCapColorName(c.getString(c.getColumnIndexOrThrow("cap_color_name")));
+        m.setCapColorHex(c.getString(c.getColumnIndexOrThrow("cap_color_hex")));
         m.setActive(c.getInt(c.getColumnIndexOrThrow("is_active")) == 1);
         return m;
-    }
-
-    public synchronized List<DailyReminderItem> getDailyScheduleForEye(String targetDate, String eyeFilter) {
-        return getDailyScheduleForDate(targetDate, eyeFilter);
     }
 
     public synchronized List<DailyReminderItem> getDailyScheduleForDate(String targetDate, String eyeFilter) {
@@ -631,15 +584,16 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         List<DailyReminderItem> rawDoses = new ArrayList<>();
         int nowMinute = (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) * 60) +
                 Calendar.getInstance().get(Calendar.MINUTE);
-        boolean isToday = targetDate.equals(DateUtils.getTodayDateStr());
+        String todayStr = DateUtils.getTodayDateStr();
+        boolean isToday = targetDate.equals(todayStr);
 
         for (Medication med : activeMeds) {
-            List<Integer> times = med.getDoseTimes();
-            if (times == null || times.isEmpty()) {
-                times = DateUtils.generateStandardDoseTimes(med.getFrequencyPerDay(), 8, med.getIntervalHours());
-            }
-
             int dayProgress = DateUtils.getDayProgress(med.getStartDate(), targetDate);
+            List<Integer> times = med.getEffectiveDoseTimesForDay(dayProgress);
+            int weekNum = ((dayProgress - 1) / 7) + 1;
+            String phaseText = Medication.TYPE_TAPER.equalsIgnoreCase(med.getScheduleType())
+                    ? "Week " + weekNum + " Taper (" + times.size() + "x/day)"
+                    : "Fixed (" + times.size() + "x/day)";
 
             for (int i = 0; i < times.size(); i++) {
                 int originalMin = times.get(i);
@@ -647,10 +601,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 item.setMedId(med.getId());
                 item.setMedName(med.getName());
                 item.setEye(med.getTargetEye());
+                item.setCapColorName(med.getCapColorName());
+                item.setCapColorHex(med.getCapColorHex());
                 item.setDoseIndex(i);
                 item.setOriginalScheduledMinute(originalMin);
                 item.setScheduledMinute(originalMin);
+                item.setStaggerMinutes(med.getStaggerDelayMinutes());
                 item.setDateStr(targetDate);
+                item.setPhaseInfo(phaseText);
                 item.setTotalDosesToday(times.size());
                 item.setCurrentDayNumber(dayProgress);
                 item.setTotalDays(med.getTotalDays());
@@ -670,7 +628,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                         } else {
                             item.setStatus(DailyReminderItem.STATUS_UPCOMING);
                         }
-                    } else if (targetDate.compareTo(DateUtils.getTodayDateStr()) < 0) {
+                    } else if (targetDate.compareTo(todayStr) < 0) {
                         item.setStatus(DailyReminderItem.STATUS_MISSED);
                     } else {
                         item.setStatus(DailyReminderItem.STATUS_UPCOMING);
@@ -680,6 +638,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
         }
 
+        // Same-eye washout delay: if two drops are in the SAME eye within stagger window, delay the second drop.
+        // Left eye + Right eye at the same time stay at the exact same minute so both show together.
         Map<String, List<DailyReminderItem>> eyeGroups = new HashMap<>();
         for (DailyReminderItem item : rawDoses) {
             String eye = item.getEye();
@@ -694,21 +654,26 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             Collections.sort(eyeList, new Comparator<DailyReminderItem>() {
                 @Override
                 public int compare(DailyReminderItem o1, DailyReminderItem o2) {
-                    return Integer.compare(o1.getOriginalScheduledMinute(), o2.getOriginalScheduledMinute());
+                    int cmp = Integer.compare(o1.getOriginalScheduledMinute(), o2.getOriginalScheduledMinute());
+                    if (cmp != 0) return cmp;
+                    return Long.compare(o1.getMedId(), o2.getMedId());
                 }
             });
 
-            Map<Integer, Integer> clusterCount = new HashMap<>();
+            int lastAssignedMin = -999;
             for (DailyReminderItem item : eyeList) {
                 int min = item.getOriginalScheduledMinute();
-                int count = clusterCount.containsKey(min) ? clusterCount.get(min) : 0;
-                if (count > 0) {
-                    int staggered = (min + (count * 5)) % 1440;
-                    item.setScheduledMinute(staggered);
-                    item.setStaggerMinutes(count * 5);
+                int delay = Math.max(1, item.getStaggerMinutes());
+                if (lastAssignedMin >= 0 && min < (lastAssignedMin + delay)) {
+                    int shifted = (lastAssignedMin + delay) % 1440;
+                    item.setStaggerMinutes(shifted - min);
+                    item.setScheduledMinute(shifted);
                     item.setStaggered(true);
+                    lastAssignedMin = shifted;
+                } else {
+                    item.setStaggered(false);
+                    lastAssignedMin = min;
                 }
-                clusterCount.put(min, count + 1);
                 results.add(item);
             }
         }
@@ -716,7 +681,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         Collections.sort(results, new Comparator<DailyReminderItem>() {
             @Override
             public int compare(DailyReminderItem o1, DailyReminderItem o2) {
-                return Integer.compare(o1.getScheduledMinute(), o2.getScheduledMinute());
+                int cmp = Integer.compare(o1.getScheduledMinute(), o2.getScheduledMinute());
+                if (cmp != 0) return cmp;
+                // Left eye first, then Right eye when paired at the exact same time
+                return o1.getEye().compareTo(o2.getEye());
             }
         });
 
@@ -736,26 +704,22 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.insertWithOnConflict("daily_logs", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
-    public synchronized void markDoseTaken(long medId, String dateStr, String eye, int doseIndex, int minute, String timestampStr) {
-        markDoseTaken(medId, dateStr, doseIndex, minute, eye);
-    }
-
     public synchronized void unmarkDoseTaken(long medId, String dateStr, int doseIndex) {
         SQLiteDatabase db = getWritableDatabase();
         db.delete("daily_logs", "med_id = ? AND log_date = ? AND dose_index = ?",
                 new String[]{String.valueOf(medId), dateStr, String.valueOf(doseIndex)});
     }
-
-    public synchronized void unmarkDoseTaken(long medId, String dateStr, String eye, int doseIndex, int minute) {
-        unmarkDoseTaken(medId, dateStr, doseIndex);
-    }
 }
 EOF
 
-# 6. AlarmSoundService.java
+# 5. AlarmSoundService.java
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmSoundService.java
 package com.example.eyedropreminder;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
@@ -763,10 +727,15 @@ import android.media.AudioAttributes;
 import android.media.Ringtone;
 import android.media.RingtoneManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.IBinder;
+import android.os.VibrationEffect;
 import android.os.Vibrator;
 
+import androidx.core.app.NotificationCompat;
+
 public class AlarmSoundService extends Service {
+    private static final String SERVICE_CHANNEL_ID = "eyedrop_foreground_service";
     private static Ringtone ringtone;
     private static Vibrator vibrator;
 
@@ -790,10 +759,15 @@ public class AlarmSoundService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        startForegroundNotification();
+
         try {
+            if (ringtone != null && ringtone.isPlaying()) {
+                ringtone.stop();
+            }
             Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
             if (alarmUri == null) {
-                alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
             }
             ringtone = RingtoneManager.getRingtone(getApplicationContext(), alarmUri);
             if (ringtone != null) {
@@ -801,21 +775,59 @@ public class AlarmSoundService extends Service {
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build());
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    ringtone.setLooping(true);
+                }
                 ringtone.play();
             }
 
             vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrator != null && vibrator.hasVibrator()) {
-                long[] pattern = {0, 600, 300, 600, 1000};
-                vibrator.vibrate(pattern, 0);
+                long[] pattern = {0, 700, 300, 700, 1000};
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
+                } else {
+                    vibrator.vibrate(pattern, 0);
+                }
             }
         } catch (Exception ignored) {}
+
         return START_NOT_STICKY;
+    }
+
+    private void startForegroundNotification() {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel ch = new NotificationChannel(
+                    SERVICE_CHANNEL_ID,
+                    "Active Eye Drop Alarm",
+                    NotificationManager.IMPORTANCE_LOW
+            );
+            nm.createNotificationChannel(ch);
+        }
+
+        Intent stopIntent = new Intent(this, NotificationActionReceiver.class);
+        stopIntent.setAction("ACTION_SILENCE");
+        PendingIntent stopPi = PendingIntent.getBroadcast(this, 999999, stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Notification notif = new NotificationCompat.Builder(this, SERVICE_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle("Eye Drop Alarm Ringing")
+                .setContentText("Tap to silence alarm")
+                .setContentIntent(stopPi)
+                .setOngoing(true)
+                .build();
+
+        startForeground(888888, notif);
     }
 
     @Override
     public void onDestroy() {
-        stopRinging(this);
+        try {
+            if (ringtone != null && ringtone.isPlaying()) ringtone.stop();
+            if (vibrator != null) vibrator.cancel();
+        } catch (Exception ignored) {}
         super.onDestroy();
     }
 
@@ -826,7 +838,7 @@ public class AlarmSoundService extends Service {
 }
 EOF
 
-# 7. AlarmReceiver.java
+# 6. AlarmReceiver.java
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/AlarmReceiver.java
 package com.example.eyedropreminder;
 
@@ -845,16 +857,20 @@ import android.os.Build;
 import android.os.PowerManager;
 
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 import java.util.Calendar;
 import java.util.List;
 
 public class AlarmReceiver extends BroadcastReceiver {
     public static final String ACTION_TRIGGER_ALARM = "com.example.eyedropreminder.ACTION_TRIGGER_ALARM";
-    public static final String CHANNEL_ID = "eyedrop_alarm_channel_recovery";
+    public static final String ACTION_DOSE_UPDATED = "com.example.eyedropreminder.ACTION_DOSE_UPDATED";
+    public static final String CHANNEL_ID = "eyedrop_alarm_channel_v4";
     public static final String EXTRA_MED_ID = "med_id";
     public static final String EXTRA_EYE = "target_eye";
     public static final String EXTRA_MED_NAME = "med_name";
+    public static final String EXTRA_CAP_NAME = "cap_name";
+    public static final String EXTRA_CAP_HEX = "cap_hex";
     public static final String EXTRA_DOSE_INDEX = "dose_index";
     public static final String EXTRA_SCHEDULED_MIN = "scheduled_minute";
 
@@ -863,8 +879,11 @@ public class AlarmReceiver extends BroadcastReceiver {
         PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         PowerManager.WakeLock wakeLock = null;
         if (pm != null) {
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "EyeDrop:AlarmWakeLock");
-            wakeLock.acquire(45000);
+            wakeLock = pm.newWakeLock(
+                    PowerManager.FULL_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.ON_AFTER_RELEASE,
+                    "EyeDrop:AlarmWakeLock"
+            );
+            wakeLock.acquire(60000);
         }
 
         long medId = intent.getLongExtra(EXTRA_MED_ID, 0);
@@ -872,10 +891,30 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (eye == null) eye = Medication.EYE_LEFT;
         String medName = intent.getStringExtra(EXTRA_MED_NAME);
         if (medName == null) medName = "Eye Drop";
+        String capName = intent.getStringExtra(EXTRA_CAP_NAME);
+        if (capName == null) capName = "";
+        String capHex = intent.getStringExtra(EXTRA_CAP_HEX);
+        if (capHex == null) capHex = "#EC4899";
         int doseIndex = intent.getIntExtra(EXTRA_DOSE_INDEX, 0);
         int scheduledMin = intent.getIntExtra(EXTRA_SCHEDULED_MIN, 0);
 
-        int notifId = (Medication.EYE_LEFT.equalsIgnoreCase(eye) ? 100000 : 200000) + (int)(medId % 100 * 1000) + (scheduledMin % 1440);
+        int notifId = (Medication.EYE_LEFT.equalsIgnoreCase(eye) ? 100000 : 200000)
+                + (int)((medId % 100) * 1000) + (doseIndex * 10) + (scheduledMin % 10);
+
+        // Launch full-screen lock-screen alarm overlay
+        Intent fullScreenIntent = new Intent(context, AlarmActivity.class);
+        fullScreenIntent.putExtra(EXTRA_MED_ID, medId);
+        fullScreenIntent.putExtra(EXTRA_EYE, eye);
+        fullScreenIntent.putExtra(EXTRA_MED_NAME, medName);
+        fullScreenIntent.putExtra(EXTRA_CAP_NAME, capName);
+        fullScreenIntent.putExtra(EXTRA_CAP_HEX, capHex);
+        fullScreenIntent.putExtra(EXTRA_DOSE_INDEX, doseIndex);
+        fullScreenIntent.putExtra(EXTRA_SCHEDULED_MIN, scheduledMin);
+        fullScreenIntent.putExtra("NOTIF_ID", notifId);
+        fullScreenIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+
+        PendingIntent fullScreenPi = PendingIntent.getActivity(context, notifId, fullScreenIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) {
@@ -883,14 +922,15 @@ public class AlarmReceiver extends BroadcastReceiver {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationChannel channel = new NotificationChannel(
                         CHANNEL_ID,
-                        "Eye Drop Alarms",
+                        "Eye Drop Critical Alarms",
                         NotificationManager.IMPORTANCE_HIGH
                 );
-                channel.setDescription("Critical notifications for cataract eye drops");
+                channel.setDescription("High-priority alarms for post-op cataract eye drops");
                 channel.enableLights(true);
-                channel.setLightColor(Color.parseColor("#D81B60"));
+                channel.setLightColor(Color.parseColor("#EC4899"));
                 channel.enableVibration(true);
-                channel.setVibrationPattern(new long[]{0, 600, 300, 600, 1000});
+                channel.setVibrationPattern(new long[]{0, 700, 300, 700, 1000});
+                channel.setBypassDnd(true);
                 if (soundUri != null) {
                     channel.setSound(soundUri, new AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_ALARM)
@@ -899,12 +939,6 @@ public class AlarmReceiver extends BroadcastReceiver {
                 }
                 nm.createNotificationChannel(channel);
             }
-
-            Intent openIntent = new Intent(context, MainActivity.class);
-            openIntent.putExtra("NAV_EYE", eye);
-            openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            PendingIntent openPi = PendingIntent.getActivity(context, notifId, openIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
             Intent takenIntent = new Intent(context, NotificationActionReceiver.class);
             takenIntent.setAction("ACTION_MARK_TAKEN");
@@ -922,18 +956,22 @@ public class AlarmReceiver extends BroadcastReceiver {
             PendingIntent silencePi = PendingIntent.getBroadcast(context, (notifId * 7) + 2, silenceIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-            String eyeLabel = Medication.EYE_LEFT.equalsIgnoreCase(eye) ? "👁 LEFT EYE" : "👁 RIGHT EYE";
-            int eyeColor = Medication.EYE_LEFT.equalsIgnoreCase(eye) ? Color.parseColor("#D81B60") : Color.parseColor("#2E7D32");
+            boolean isLeft = Medication.EYE_LEFT.equalsIgnoreCase(eye);
+            String eyeLabel = isLeft ? "👁 LEFT EYE (PINK)" : "👁 RIGHT EYE (GREEN)";
+            int eyeColor = Color.parseColor(isLeft ? "#D81B60" : "#2E7D32");
 
             NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(eyeLabel + " • " + medName)
-                    .setContentText("Dose scheduled for " + DateUtils.formatMinute(scheduledMin) + " is due now.")
+                    .setContentText((capName.isEmpty() ? "" : "[" + capName + "] ") + "Scheduled for " + DateUtils.formatMinute(scheduledMin))
                     .setColor(eyeColor)
+                    .setColorized(true)
                     .setPriority(NotificationCompat.PRIORITY_MAX)
                     .setCategory(NotificationCompat.CATEGORY_ALARM)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setFullScreenIntent(fullScreenPi, true)
                     .setAutoCancel(true)
-                    .setContentIntent(openPi)
+                    .setContentIntent(fullScreenPi)
                     .addAction(android.R.drawable.checkbox_on_background, "✓ MARK AS TAKEN", takenPi)
                     .addAction(android.R.drawable.ic_lock_silent_mode, "🔕 SILENCE", silencePi);
 
@@ -942,13 +980,18 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         try {
             Intent serviceIntent = new Intent(context, AlarmSoundService.class);
-            context.startService(serviceIntent);
+            ContextCompat.startForegroundService(context, serviceIntent);
+        } catch (Exception ignored) {}
+
+        try {
+            context.startActivity(fullScreenIntent);
         } catch (Exception ignored) {}
 
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
         }
 
+        // Schedule next independent alarm regardless of whether user taps Taken
         scheduleNextAlarms(context);
     }
 
@@ -981,6 +1024,8 @@ public class AlarmReceiver extends BroadcastReceiver {
                 intent.putExtra(EXTRA_MED_ID, item.getMedId());
                 intent.putExtra(EXTRA_EYE, item.getEye());
                 intent.putExtra(EXTRA_MED_NAME, item.getMedName());
+                intent.putExtra(EXTRA_CAP_NAME, item.getCapColorName());
+                intent.putExtra(EXTRA_CAP_HEX, item.getCapColorHex());
                 intent.putExtra(EXTRA_DOSE_INDEX, item.getDoseIndex());
                 intent.putExtra(EXTRA_SCHEDULED_MIN, item.getScheduledMinute());
 
@@ -991,18 +1036,14 @@ public class AlarmReceiver extends BroadcastReceiver {
                 PendingIntent showPi = PendingIntent.getActivity(context, 0, showIntent,
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    am.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showPi), pi);
-                } else {
-                    am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi);
-                }
+                am.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showPi), pi);
             }
         }
     }
 }
 EOF
 
-# 8. NotificationActionReceiver.java
+# 7. NotificationActionReceiver.java
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/NotificationActionReceiver.java
 package com.example.eyedropreminder;
 
@@ -1034,13 +1075,20 @@ public class NotificationActionReceiver extends BroadcastReceiver {
                 DatabaseHelper db = DatabaseHelper.getInstance(context);
                 db.markDoseTaken(medId, DateUtils.getTodayDateStr(), doseIndex, scheduledMin, eye);
                 AlarmReceiver.scheduleNextAlarms(context);
+
+                // Notify open MainActivity to update live & start washout timer if another drop is queued
+                Intent updateIntent = new Intent(AlarmReceiver.ACTION_DOSE_UPDATED);
+                updateIntent.setPackage(context.getPackageName());
+                updateIntent.putExtra(AlarmReceiver.EXTRA_EYE, eye);
+                updateIntent.putExtra(AlarmReceiver.EXTRA_MED_ID, medId);
+                context.sendBroadcast(updateIntent);
             }
         }
     }
 }
 EOF
 
-# 9. BootReceiver.java
+# 8. BootReceiver.java
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/BootReceiver.java
 package com.example.eyedropreminder;
 
