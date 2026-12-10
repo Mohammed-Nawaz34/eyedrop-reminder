@@ -37,11 +37,12 @@ jobs:
               -dname "CN=EyeDropReminder, OU=Healthcare, O=RecoveryApps, L=NewYork, ST=NY, C=US"
           fi
 
-      - name: Ensure Gradle 8.2 Wrapper Exists (Isolated)
+      - name: Ensure Gradle 8.2 Wrapper Exists
         run: |
           if [ ! -f "./gradlew" ]; then
-            echo "Generating Gradle 8.2 wrapper in isolated directory..."
+            echo "Generating Gradle 8.2 wrapper..."
             mkdir -p /tmp/gradle-wrap
+            echo "rootProject.name = 'wrapper-gen'" > /tmp/gradle-wrap/settings.gradle
             (cd /tmp/gradle-wrap && gradle wrapper --gradle-version 8.2 --no-daemon)
             cp /tmp/gradle-wrap/gradlew ./
             cp /tmp/gradle-wrap/gradlew.bat ./
