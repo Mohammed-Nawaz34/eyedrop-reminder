@@ -11,29 +11,95 @@ mkdir -p app/src/main/java/com/example/eyedropreminder
 # 1. activity_main.xml
 cat << 'EOF' > app/src/main/res/layout/activity_main.xml
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout android:background="#0F172A" android:layout_height="match_parent" android:layout_width="match_parent" android:orientation="vertical" xmlns:android="[http://schemas.android.com/apk/res/android](http://schemas.android.com/apk/res/android)" xmlns:app="[http://schemas.android.com/apk/res-auto](http://schemas.android.com/apk/res-auto)">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#0F172A">
 
     <!-- Top Sticky Header & Eye Filter Pills -->
-    <LinearLayout android:background="#1E293B" android:layout_height="wrap_content" android:layout_width="match_parent" android:orientation="vertical" android:padding="16dp">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:background="#1E293B">
 
-        <TextView android:layout_height="wrap_content" android:layout_width="wrap_content" android:text="Post-Op Eye Recovery" android:textColor="#FFFFFF" android:textSize="22sp" android:textStyle="bold"/>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Post-Op Eye Recovery"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            android:textStyle="bold" />
 
-        <TextView android:id="@+id/tvCurrentDateHeader" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:layout_width="wrap_content" android:text="Today's Drops" android:textColor="#94A3B8" android:textSize="13sp"/>
+        <TextView
+            android:id="@+id/tvCurrentDateHeader"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Today's Drops"
+            android:textColor="#94A3B8"
+            android:textSize="13sp"
+            android:layout_marginTop="2dp" />
 
-        <LinearLayout android:layout_height="wrap_content" android:layout_marginTop="14dp" android:layout_width="match_parent" android:orientation="horizontal">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="14dp">
 
-            <Button android:backgroundTint="#1565C0" android:id="@+id/btnFilterAll" android:layout_height="44dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:layout_width="0dp" android:text="ALL DOSES" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold"/>
+            <Button
+                android:id="@+id/btnFilterAll"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="ALL DOSES"
+                android:textColor="#FFFFFF"
+                android:textStyle="bold"
+                android:textSize="12sp"
+                android:backgroundTint="#1565C0"
+                android:layout_marginEnd="4dp" />
 
-            <Button android:backgroundTint="#334155" android:id="@+id/btnFilterLeft" android:layout_height="44dp" android:layout_marginEnd="4dp" android:layout_marginStart="4dp" android:layout_weight="1" android:layout_width="0dp" android:text="👁 LEFT" android:textColor="#CBD5E1" android:textSize="12sp" android:textStyle="bold"/>
+            <Button
+                android:id="@+id/btnFilterLeft"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="👁 LEFT"
+                android:textColor="#CBD5E1"
+                android:textStyle="bold"
+                android:textSize="12sp"
+                android:backgroundTint="#334155"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp" />
 
-            <Button android:backgroundTint="#334155" android:id="@+id/btnFilterRight" android:layout_height="44dp" android:layout_marginStart="4dp" android:layout_weight="1" android:layout_width="0dp" android:text="👁 RIGHT" android:textColor="#CBD5E1" android:textSize="12sp" android:textStyle="bold"/>
+            <Button
+                android:id="@+id/btnFilterRight"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="👁 RIGHT"
+                android:textColor="#CBD5E1"
+                android:textStyle="bold"
+                android:textSize="12sp"
+                android:backgroundTint="#334155"
+                android:layout_marginStart="4dp" />
         </LinearLayout>
     </LinearLayout>
 
     <!-- Scrollable Unified Body -->
-    <ScrollView android:fillViewport="true" android:layout_height="0dp" android:layout_weight="1" android:layout_width="match_parent">
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
 
-        <LinearLayout android:layout_height="wrap_content" android:layout_width="match_parent" android:orientation="vertical" android:padding="16dp">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
 
             <!-- SECTION 1: HERO CARD (Next Dose Due) -->
             <androidx.cardview.widget.CardView
@@ -44,47 +110,168 @@ cat << 'EOF' > app/src/main/res/layout/activity_main.xml
                 app:cardElevation="6dp"
                 app:cardBackgroundColor="#1E293B">
 
-                <LinearLayout android:layout_height="wrap_content" android:layout_width="match_parent" android:orientation="vertical" android:padding="18dp">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="18dp">
 
-                    <LinearLayout android:gravity="center_vertical" android:layout_height="wrap_content" android:layout_width="match_parent" android:orientation="horizontal">
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
 
-                        <TextView android:background="#D81B60" android:id="@+id/tvHeroEyeBadge" android:layout_height="wrap_content" android:layout_width="wrap_content" android:paddingBottom="4dp" android:paddingEnd="8dp" android:paddingStart="8dp" android:paddingTop="4dp" android:text="👁 LEFT EYE" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold"/>
+                        <TextView
+                            android:id="@+id/tvHeroEyeBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="👁 LEFT EYE"
+                            android:textColor="#FFFFFF"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:background="#D81B60"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp" />
 
-                        <View android:layout_height="1dp" android:layout_weight="1" android:layout_width="0dp"/>
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
 
-                        <TextView android:id="@+id/tvHeroStatus" android:layout_height="wrap_content" android:layout_width="wrap_content" android:text="NEXT DOSE DUE" android:textColor="#38BDF8" android:textSize="11sp" android:textStyle="bold"/>
+                        <TextView
+                            android:id="@+id/tvHeroStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="NEXT DOSE DUE"
+                            android:textColor="#38BDF8"
+                            android:textStyle="bold"
+                            android:textSize="11sp" />
                     </LinearLayout>
 
-                    <TextView android:id="@+id/tvHeroTime" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:layout_width="wrap_content" android:text="8:00 AM" android:textColor="#FFFFFF" android:textSize="32sp" android:textStyle="bold"/>
+                    <TextView
+                        android:id="@+id/tvHeroTime"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="8:00 AM"
+                        android:textColor="#FFFFFF"
+                        android:textSize="32sp"
+                        android:textStyle="bold"
+                        android:layout_marginTop="8dp" />
 
-                    <TextView android:id="@+id/tvHeroMedName" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:layout_width="wrap_content" android:text="Moxifloxacin (Antibiotic)" android:textColor="#F1F5F9" android:textSize="17sp" android:textStyle="bold"/>
+                    <TextView
+                        android:id="@+id/tvHeroMedName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Moxifloxacin (Antibiotic)"
+                        android:textColor="#F1F5F9"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:layout_marginTop="2dp" />
 
-                    <TextView android:id="@+id/tvHeroDoseProgress" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:layout_width="wrap_content" android:text="Dose 1 of 3 • Day 1 of 14" android:textColor="#94A3B8" android:textSize="13sp"/>
+                    <TextView
+                        android:id="@+id/tvHeroDoseProgress"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Dose 1 of 3 • Day 1 of 14"
+                        android:textColor="#94A3B8"
+                        android:textSize="13sp"
+                        android:layout_marginTop="2dp" />
 
-                    <Button android:backgroundTint="#2E7D32" android:id="@+id/btnHeroMarkTaken" android:layout_height="54dp" android:layout_marginTop="14dp" android:layout_width="match_parent" android:text="✓ MARK AS TAKEN" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold"/>
+                    <Button
+                        android:id="@+id/btnHeroMarkTaken"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:text="✓ MARK AS TAKEN"
+                        android:textColor="#FFFFFF"
+                        android:textStyle="bold"
+                        android:textSize="15sp"
+                        android:backgroundTint="#2E7D32"
+                        android:layout_marginTop="14dp" />
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
             <!-- SECTION 2: TODAY'S TIMELINE -->
-            <TextView android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:layout_marginTop="24dp" android:layout_width="wrap_content" android:letterSpacing="0.08" android:text="TODAY'S TIMELINE" android:textColor="#38BDF8" android:textSize="12sp" android:textStyle="bold"/>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="TODAY'S TIMELINE"
+                android:textColor="#38BDF8"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.08"
+                android:layout_marginTop="24dp"
+                android:layout_marginBottom="10dp" />
 
-            <LinearLayout android:id="@+id/layoutTimelineList" android:layout_height="wrap_content" android:layout_width="match_parent" android:orientation="vertical"/>
+            <LinearLayout
+                android:id="@+id/layoutTimelineList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
 
-            <TextView android:gravity="center" android:id="@+id/tvEmptyTimeline" android:layout_height="wrap_content" android:layout_width="match_parent" android:padding="20dp" android:text="No doses found for this filter." android:textColor="#64748B" android:textSize="14sp" android:visibility="gone"/>
+            <TextView
+                android:id="@+id/tvEmptyTimeline"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="No doses found for this filter."
+                android:textColor="#64748B"
+                android:textSize="14sp"
+                android:gravity="center"
+                android:visibility="gone"
+                android:padding="20dp" />
 
             <!-- SECTION 3: ACTIVE MEDICATIONS -->
-            <LinearLayout android:gravity="center_vertical" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:layout_marginTop="26dp" android:layout_width="match_parent" android:orientation="horizontal">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="26dp"
+                android:layout_marginBottom="10dp">
 
-                <TextView android:layout_height="wrap_content" android:layout_weight="1" android:layout_width="0dp" android:letterSpacing="0.08" android:text="ACTIVE MEDICATIONS" android:textColor="#38BDF8" android:textSize="12sp" android:textStyle="bold"/>
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="ACTIVE MEDICATIONS"
+                    android:textColor="#38BDF8"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08" />
 
-                <Button android:backgroundTint="#1565C0" android:id="@+id/btnAddMedication" android:layout_height="38dp" android:layout_width="wrap_content" android:text="+ ADD DROP" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold"/>
+                <Button
+                    android:id="@+id/btnAddMedication"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:text="+ ADD DROP"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:backgroundTint="#1565C0" />
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/layoutActiveMedsList" android:layout_height="wrap_content" android:layout_width="match_parent" android:orientation="vertical"/>
+            <LinearLayout
+                android:id="@+id/layoutActiveMedsList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
 
-            <TextView android:gravity="center" android:id="@+id/tvEmptyMeds" android:layout_height="wrap_content" android:layout_width="match_parent" android:padding="20dp" android:text="No active medications. Tap [+ ADD DROP] above." android:textColor="#64748B" android:textSize="14sp" android:visibility="gone"/>
+            <TextView
+                android:id="@+id/tvEmptyMeds"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="No active medications. Tap [+ ADD DROP] above."
+                android:textColor="#64748B"
+                android:textSize="14sp"
+                android:gravity="center"
+                android:visibility="gone"
+                android:padding="20dp" />
 
-            <View android:layout_height="40dp" android:layout_width="match_parent"/>
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="40dp" />
 
         </LinearLayout>
     </ScrollView>
