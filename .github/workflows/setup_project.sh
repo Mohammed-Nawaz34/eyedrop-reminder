@@ -1,18 +1,12 @@
-#!/usr/bin/env bash
+#!/bin/bash
 set -e
 
 echo "========================================================"
 echo " Setting up Eye Drop Reminder - Part 1: Project & Config"
 echo "========================================================"
 
-mkdir -p app/src/main/res/values
-mkdir -p app/src/main/res/mipmap-hdpi
-mkdir -p app/src/main/res/mipmap-xhdpi
-mkdir -p app/src/main/res/mipmap-xxhdpi
-mkdir -p app/src/main/res/mipmap-xxxhdpi
-
-# 1. Root settings.gradle (Single source of truth for repositories)
-cat <<'EOF' > settings.gradle
+# 1. settings.gradle
+cat << 'EOF' > settings.gradle
 pluginManagement {
     repositories {
         google()
@@ -31,21 +25,42 @@ rootProject.name = "EyeDropReminder"
 include ':app'
 EOF
 
-# 2. Root build.gradle
-cat <<'EOF' > build.gradle
+# 2. Project build.gradle
+cat << 'EOF' > build.gradle
 buildscript {
     repositories {
         google()
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.2.2'
+        classpath 'com.android.tools.build:gradle:8.2.0'
+    }
+}
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
     }
 }
 EOF
 
-# 3. app/build.gradle (Configured with Production Release Signing)
-cat <<'EOF' > app/build.gradle
+# 3. Create Persistent Release Keystore if not present
+if [ ! -f release.keystore ]; then
+    echo "Creating persistent release keystore..."
+    keytool -genkeypair -v \
+        -keystore release.keystore \
+        -alias eyedropkey \
+        -keyalg RSA \
+        -keysize 2048 \
+        -validity 10000 \
+        -storepass EyeDropSafeKey2025 \
+        -keypass EyeDropSafeKey2025 \
+        -dname "CN=EyeDropReminder, OU=Healthcare, O=RecoveryApp, L=Austin, ST=Texas, C=US"
+fi
+
+# 4. App build.gradle (explicit androidx.core and appcompat dependencies)
+mkdir -p app
+cat << 'EOF' > app/build.gradle
 plugins {
     id 'com.android.application'
 }
@@ -56,15 +71,16 @@ android {
 
     defaultConfig {
         applicationId "com.example.eyedropreminder"
-        minSdk 24
+        minSdk 21
         targetSdk 34
         versionCode 3
-        versionName "1.0.3"
+        versionName "1.2.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
         release {
-            storeFile file("../release.keystore")
+            storeFile file("${rootDir}/release.keystore")
             storePassword "EyeDropSafeKey2025"
             keyAlias "eyedropkey"
             keyPassword "EyeDropSafeKey2025"
@@ -77,107 +93,84 @@ android {
         release {
             signingConfig signingConfigs.release
             minifyEnabled false
-            debuggable false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         debug {
             signingConfig signingConfigs.release
-            debuggable true
         }
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
 }
 
 dependencies {
-    // Pure Android framework APIs only
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.core:core:1.12.0'
+    implementation 'com.google.android.material:material:1.11.0'
 }
 EOF
 
-# 4. Proguard Rules
-cat <<'EOF' > app/proguard-rules.pro
--keep class com.example.eyedropreminder.** { *; }
-EOF
-
-# 5. Strings & App Metadata
-cat <<'EOF' > app/src/main/res/values/strings.xml
-<resources>
-    <string name="app_name">Eye Drop Recovery</string>
-</resources>
-EOF
-
-# 6. High-Contrast Styles
-cat <<'EOF' > app/src/main/res/values/styles.xml
-<resources>
-    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:windowActionBar">false</item>
-        <item name="android:windowBackground">?android:attr/colorBackground</item>
-    </style>
-</resources>
-EOF
-
-# 7. AndroidManifest.xml
-cat <<'EOF' > app/src/main/AndroidManifest.xml
+# 5. AndroidManifest.xml
+mkdir -p app/src/main
+cat << 'EOF' > app/src/main/AndroidManifest.xml
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.example.eyedropreminder">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Bulletproof Alarm Permissions -->
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
-        android:icon="@android:drawable/ic_popup_reminder"
-        android:label="@string/app_name"
-        android:roundIcon="@android:drawable/ic_popup_reminder"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Eye Drop Reminder"
+        android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
+        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
 
         <activity
             android:name=".MainActivity"
-            android:launchMode="singleTop"
             android:exported="true"
-            android:windowSoftInputMode="adjustResize">
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustPan">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <service
-            android:name=".AlarmSoundService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
-
         <receiver
             android:name=".AlarmReceiver"
-            android:enabled="true"
-            android:exported="false" />
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.example.eyedropreminder.ACTION_ALARM_TRIGGER" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".NotificationActionReceiver"
-            android:enabled="true"
-            android:exported="false" />
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.example.eyedropreminder.ACTION_MARK_TAKEN" />
+                <action android:name="com.example.eyedropreminder.ACTION_SILENCE" />
+                <action android:name="com.example.eyedropreminder.ACTION_DISMISS" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".BootReceiver"
-            android:enabled="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
 
@@ -185,8 +178,14 @@ cat <<'EOF' > app/src/main/AndroidManifest.xml
 </manifest>
 EOF
 
-chmod +x .github/workflows/setup_project.sh
+# 6. Ensure default launcher resources exist
+mkdir -p app/src/main/res/values
+cat << 'EOF' > app/src/main/res/values/strings.xml
+<resources>
+    <string name="app_name">Eye Drop Reminder</string>
+</resources>
+EOF
 
 echo "========================================================"
-echo " Part 1 Setup Complete! Gradle & Manifest Synchronized."
+echo " Part 1 Setup Complete! Gradle & Manifest Synchronized. "
 echo "========================================================"

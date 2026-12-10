@@ -15,8 +15,10 @@ package com.example.eyedropreminder;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 public class DateUtils {
@@ -40,6 +42,10 @@ public class DateUtils {
         }
     }
 
+    public static String getDisplayDate(String isoDate) {
+        return formatDisplayDate(isoDate);
+    }
+
     public static String addDays(String isoDate, int days) {
         try {
             SimpleDateFormat sdf = new SimpleDateFormat(ISO_FORMAT, Locale.US);
@@ -51,6 +57,10 @@ public class DateUtils {
         } catch (ParseException e) {
             return isoDate;
         }
+    }
+
+    public static String addDaysToDate(String isoDate, int days) {
+        return addDays(isoDate, days);
     }
 
     public static int daysBetween(String startIso, String endIso) {
@@ -84,6 +94,16 @@ public class DateUtils {
         Calendar cal = Calendar.getInstance();
         return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
     }
+
+    public static List<Integer> generateStandardDoseTimes(int freq, int startMin, int intervalMinutes) {
+        List<Integer> list = new ArrayList<>();
+        if (freq <= 0) return list;
+        for (int i = 0; i < freq; i++) {
+            int min = (startMin + (i * intervalMinutes)) % 1440;
+            list.add(min);
+        }
+        return list;
+    }
 }
 EOF
 
@@ -100,7 +120,9 @@ public class MedPhase {
     private long id;
     private long medicationId;
     private int phaseOrder;
-    private int frequency;
+    private String phaseName;
+    private String startDate;
+    private int frequency; // Drops per day
     private int durationDays;
     private String doseTimesString;
 
@@ -111,6 +133,17 @@ public class MedPhase {
         this.frequency = frequency;
         this.durationDays = durationDays;
         this.doseTimesString = doseTimesString;
+        this.phaseName = "Phase " + phaseOrder;
+        this.startDate = DateUtils.getTodayDateString();
+    }
+
+    public MedPhase(int phaseNumber, String phaseName, String startDate, int durationDays, int dropsPerDay, List<Integer> doseMinutesList) {
+        this.phaseOrder = phaseNumber;
+        this.phaseName = phaseName;
+        this.startDate = startDate;
+        this.durationDays = durationDays;
+        this.frequency = dropsPerDay;
+        setDoseMinutesList(doseMinutesList);
     }
 
     public long getId() { return id; }
@@ -122,8 +155,24 @@ public class MedPhase {
     public int getPhaseOrder() { return phaseOrder; }
     public void setPhaseOrder(int phaseOrder) { this.phaseOrder = phaseOrder; }
 
+    public int getPhaseNumber() { return phaseOrder; }
+    public void setPhaseNumber(int phaseNumber) { this.phaseOrder = phaseNumber; }
+
+    public String getPhaseName() {
+        return (phaseName != null && !phaseName.isEmpty()) ? phaseName : ("Phase " + phaseOrder);
+    }
+    public void setPhaseName(String phaseName) { this.phaseName = phaseName; }
+
+    public String getStartDate() {
+        return (startDate != null && !startDate.isEmpty()) ? startDate : DateUtils.getTodayDateString();
+    }
+    public void setStartDate(String startDate) { this.startDate = startDate; }
+
     public int getFrequency() { return frequency; }
     public void setFrequency(int frequency) { this.frequency = frequency; }
+
+    public int getDropsPerDay() { return frequency; }
+    public void setDropsPerDay(int dropsPerDay) { this.frequency = dropsPerDay; }
 
     public int getDurationDays() { return durationDays; }
     public void setDurationDays(int durationDays) { this.durationDays = durationDays; }
@@ -145,6 +194,10 @@ public class MedPhase {
         return list;
     }
 
+    public List<Integer> getDoseMinutesList() {
+        return getDoseTimesList();
+    }
+
     public void setDoseTimesFromList(List<Integer> list) {
         if (list == null || list.isEmpty()) {
             this.doseTimesString = "";
@@ -156,6 +209,21 @@ public class MedPhase {
             sb.append(list.get(i));
         }
         this.doseTimesString = sb.toString();
+    }
+
+    public void setDoseMinutesList(List<Integer> list) {
+        setDoseTimesFromList(list);
+    }
+
+    public String getFormattedTimesSummary() {
+        List<Integer> list = getDoseTimesList();
+        if (list.isEmpty()) return "None";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(DateUtils.minuteToTimeString(list.get(i)));
+        }
+        return sb.toString();
     }
 }
 EOF
@@ -172,13 +240,25 @@ import java.util.List;
 public class Medication {
     private long id;
     private String name;
-    private String eye;
+    private String eye; // "LEFT", "RIGHT", "BOTH"
     private boolean isTapering;
     private String startDate;
     private int totalDurationDays;
     private List<MedPhase> phases = new ArrayList<>();
 
-    public Medication() {}
+    public Medication() {
+        this.startDate = DateUtils.getTodayDateString();
+        this.totalDurationDays = 30;
+    }
+
+    public Medication(long id, String name, String eye, boolean isTapering) {
+        this.id = id;
+        this.name = name;
+        this.eye = eye;
+        this.isTapering = isTapering;
+        this.startDate = DateUtils.getTodayDateString();
+        this.totalDurationDays = 30;
+    }
 
     public Medication(String name, String eye, boolean isTapering, String startDate, int totalDurationDays) {
         this.name = name;
@@ -200,7 +280,9 @@ public class Medication {
     public boolean isTapering() { return isTapering; }
     public void setTapering(boolean tapering) { isTapering = tapering; }
 
-    public String getStartDate() { return startDate; }
+    public String getStartDate() {
+        return (startDate != null && !startDate.isEmpty()) ? startDate : DateUtils.getTodayDateString();
+    }
     public void setStartDate(String startDate) { this.startDate = startDate; }
 
     public int getTotalDurationDays() { return totalDurationDays; }
@@ -209,22 +291,59 @@ public class Medication {
     public List<MedPhase> getPhases() { return phases; }
     public void setPhases(List<MedPhase> phases) { this.phases = phases; }
 
+    public void addPhase(MedPhase phase) {
+        if (phases == null) phases = new ArrayList<>();
+        phases.add(phase);
+    }
+
+    public MedPhase getFixedPhase() {
+        if (phases != null && !phases.isEmpty()) {
+            return phases.get(0);
+        }
+        return null;
+    }
+
+    public MedPhase getActivePhaseForDate(String dateStr) {
+        if (phases == null || phases.isEmpty()) return null;
+        if (!isTapering) return phases.get(0);
+
+        for (MedPhase p : phases) {
+            if (p.getStartDate() != null && !p.getStartDate().isEmpty()) {
+                int offset = DateUtils.daysBetween(p.getStartDate(), dateStr);
+                if (offset >= 0 && offset < p.getDurationDays()) {
+                    return p;
+                }
+            }
+        }
+
+        int dayOffset = DateUtils.daysBetween(getStartDate(), dateStr);
+        if (dayOffset >= 0) {
+            int accum = 0;
+            for (MedPhase p : phases) {
+                if (dayOffset >= accum && dayOffset < (accum + p.getDurationDays())) {
+                    return p;
+                }
+                accum += p.getDurationDays();
+            }
+        }
+        return phases.get(0);
+    }
+
     public String getEndDate() {
-        if (startDate == null || startDate.isEmpty()) return "";
-        return DateUtils.addDays(startDate, Math.max(0, totalDurationDays - 1));
+        return DateUtils.addDays(getStartDate(), Math.max(0, totalDurationDays - 1));
     }
 
     public String getEyeColorHex() {
         if ("LEFT".equalsIgnoreCase(eye)) {
-            return "#D81B60";
+            return "#D81B60"; // Pink
         } else if ("RIGHT".equalsIgnoreCase(eye)) {
-            return "#2E7D32";
+            return "#2E7D32"; // Green
         }
         return "#1565C0";
     }
 
     public String getFormattedDateRange() {
-        String startDisp = DateUtils.formatDisplayDate(startDate);
+        String startDisp = DateUtils.formatDisplayDate(getStartDate());
         String endDisp = DateUtils.formatDisplayDate(getEndDate());
         return startDisp + " ➔ " + endDisp + " (" + totalDurationDays + " days total)";
     }
@@ -254,9 +373,10 @@ public class DailyReminderItem {
     private int currentDay;
     private int totalDays;
     private String status = STATUS_UPCOMING;
-    private long takenTimestamp;
+    private String takenTimestamp = "";
     private long logId;
     private int phaseOrder;
+    private String phaseDescription = "";
 
     public DailyReminderItem() {}
 
@@ -292,6 +412,9 @@ public class DailyReminderItem {
     public int getTotalDosesForDay() { return totalDosesForDay; }
     public void setTotalDosesForDay(int totalDosesForDay) { this.totalDosesForDay = totalDosesForDay; }
 
+    public int getTotalDosesToday() { return totalDosesForDay; }
+    public void setTotalDosesToday(int total) { this.totalDosesForDay = total; }
+
     public int getCurrentDay() { return currentDay; }
     public void setCurrentDay(int currentDay) { this.currentDay = currentDay; }
 
@@ -300,6 +423,12 @@ public class DailyReminderItem {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+
+    public String getStatus(int currentMinuteToday) {
+        if (isTaken()) return STATUS_TAKEN;
+        if (currentMinuteToday > (getStaggeredMinute() + 60)) return STATUS_MISSED;
+        return STATUS_UPCOMING;
+    }
 
     public boolean isTaken() {
         return STATUS_TAKEN.equalsIgnoreCase(status);
@@ -313,14 +442,26 @@ public class DailyReminderItem {
         return STATUS_UPCOMING.equalsIgnoreCase(status);
     }
 
-    public long getTakenTimestamp() { return takenTimestamp; }
-    public void setTakenTimestamp(long takenTimestamp) { this.takenTimestamp = takenTimestamp; }
+    public String getTakenTimestamp() {
+        return takenTimestamp != null ? takenTimestamp : "";
+    }
+    public void setTakenTimestamp(String takenTimestamp) {
+        this.takenTimestamp = takenTimestamp;
+    }
+    public void setTakenTimestamp(long ts) {
+        this.takenTimestamp = String.valueOf(ts);
+    }
 
     public long getLogId() { return logId; }
     public void setLogId(long logId) { this.logId = logId; }
 
     public int getPhaseOrder() { return phaseOrder; }
     public void setPhaseOrder(int phaseOrder) { this.phaseOrder = phaseOrder; }
+
+    public String getPhaseDescription() {
+        return (phaseDescription != null && !phaseDescription.isEmpty()) ? phaseDescription : ("Phase " + phaseOrder);
+    }
+    public void setPhaseDescription(String phaseDescription) { this.phaseDescription = phaseDescription; }
 
     public String getTimeFormatted() {
         return DateUtils.minuteToTimeString(getStaggeredMinute());
@@ -332,9 +473,9 @@ public class DailyReminderItem {
 
     public String getEyeColorHex() {
         if ("LEFT".equalsIgnoreCase(eye)) {
-            return "#D81B60";
+            return "#D81B60"; // Pink
         } else if ("RIGHT".equalsIgnoreCase(eye)) {
-            return "#2E7D32";
+            return "#2E7D32"; // Green
         }
         return "#1565C0";
     }
@@ -392,6 +533,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
                 "med_id INTEGER NOT NULL, " +
                 "phase_order INTEGER NOT NULL, " +
+                "phase_name TEXT, " +
+                "start_date TEXT, " +
                 "frequency INTEGER NOT NULL, " +
                 "duration_days INTEGER NOT NULL, " +
                 "dose_times TEXT NOT NULL, " +
@@ -405,7 +548,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "staggered_minute INTEGER NOT NULL, " +
                 "dose_index INTEGER NOT NULL, " +
                 "status TEXT NOT NULL, " +
-                "taken_timestamp INTEGER NOT NULL)");
+                "taken_timestamp TEXT NOT NULL)");
 
         db.execSQL("CREATE TABLE app_settings (" +
                 "setting_key TEXT PRIMARY KEY, " +
@@ -465,6 +608,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 ContentValues pcv = new ContentValues();
                 pcv.put("med_id", medId);
                 pcv.put("phase_order", phase.getPhaseOrder());
+                pcv.put("phase_name", phase.getPhaseName());
+                pcv.put("start_date", phase.getStartDate());
                 pcv.put("frequency", phase.getFrequency());
                 pcv.put("duration_days", phase.getDurationDays());
                 pcv.put("dose_times", phase.getDoseTimesString());
@@ -491,6 +636,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 ContentValues pcv = new ContentValues();
                 pcv.put("med_id", med.getId());
                 pcv.put("phase_order", phase.getPhaseOrder());
+                pcv.put("phase_name", phase.getPhaseName());
+                pcv.put("start_date", phase.getStartDate());
                 pcv.put("frequency", phase.getFrequency());
                 pcv.put("duration_days", phase.getDurationDays());
                 pcv.put("dose_times", phase.getDoseTimesString());
@@ -514,7 +661,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         List<Medication> list = new ArrayList<>();
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor;
-        if ("ALL".equalsIgnoreCase(eye)) {
+        if ("ALL".equalsIgnoreCase(eye) || eye == null) {
             cursor = db.rawQuery("SELECT id, name, eye, is_tapering, start_date, duration_days FROM medications ORDER BY id DESC", null);
         } else {
             cursor = db.rawQuery("SELECT id, name, eye, is_tapering, start_date, duration_days FROM medications WHERE UPPER(eye) = ? OR UPPER(eye) = 'BOTH' ORDER BY id DESC", new String[]{eye.toUpperCase()});
@@ -539,16 +686,18 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public List<MedPhase> getPhasesForMedication(long medId) {
         List<MedPhase> list = new ArrayList<>();
         SQLiteDatabase db = getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT id, med_id, phase_order, frequency, duration_days, dose_times FROM med_phases WHERE med_id = ? ORDER BY phase_order ASC", new String[]{String.valueOf(medId)});
+        Cursor cursor = db.rawQuery("SELECT id, med_id, phase_order, phase_name, start_date, frequency, duration_days, dose_times FROM med_phases WHERE med_id = ? ORDER BY phase_order ASC", new String[]{String.valueOf(medId)});
         if (cursor != null) {
             while (cursor.moveToNext()) {
                 MedPhase p = new MedPhase();
                 p.setId(cursor.getLong(0));
                 p.setMedicationId(cursor.getLong(1));
                 p.setPhaseOrder(cursor.getInt(2));
-                p.setFrequency(cursor.getInt(3));
-                p.setDurationDays(cursor.getInt(4));
-                p.setDoseTimesString(cursor.getString(5));
+                p.setPhaseName(cursor.getString(3));
+                p.setStartDate(cursor.getString(4));
+                p.setFrequency(cursor.getInt(5));
+                p.setDurationDays(cursor.getInt(6));
+                p.setDoseTimesString(cursor.getString(7));
                 list.add(p);
             }
             cursor.close();
@@ -557,6 +706,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public void markDoseTaken(long medId, String date, int scheduledMinute, int doseIndex) {
+        markDoseTaken(medId, "EYE", date, scheduledMinute, doseIndex, DateUtils.minuteToTimeString(scheduledMinute));
+    }
+
+    public void markDoseTaken(long medId, String eye, String date, int scheduledMinute, int doseIndex, String timeStr) {
         SQLiteDatabase db = getWritableDatabase();
         ContentValues cv = new ContentValues();
         cv.put("med_id", medId);
@@ -565,15 +718,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         cv.put("staggered_minute", scheduledMinute);
         cv.put("dose_index", doseIndex);
         cv.put("status", DailyReminderItem.STATUS_TAKEN);
-        cv.put("taken_timestamp", System.currentTimeMillis());
+        cv.put("taken_timestamp", (timeStr != null ? timeStr : DateUtils.minuteToTimeString(scheduledMinute)));
 
         db.delete("daily_logs", "med_id = ? AND date = ? AND scheduled_minute = ? AND dose_index = ?",
                 new String[]{String.valueOf(medId), date, String.valueOf(scheduledMinute), String.valueOf(doseIndex)});
         db.insert("daily_logs", null, cv);
     }
 
-    public void markDoseTaken(long medId, String eye, String date, int scheduledMinute, int doseIndex, String timeStr) {
-        markDoseTaken(medId, date, scheduledMinute, doseIndex);
+    public void unmarkDoseTaken(long medId, String eye, String dateStr, int scheduledMinute, int doseIndex) {
+        undoDoseTaken(medId, dateStr, scheduledMinute, doseIndex);
     }
 
     public void undoDoseTaken(long medId, String date, int scheduledMinute, int doseIndex) {
@@ -593,7 +746,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         int currentMinute = DateUtils.getCurrentMinuteOfDay();
 
         for (Medication med : allMeds) {
-            if (!"ALL".equalsIgnoreCase(eyeFilter) && !med.getEye().equalsIgnoreCase(eyeFilter)) {
+            if (!"ALL".equalsIgnoreCase(eyeFilter) && !med.getEye().equalsIgnoreCase(eyeFilter) && !"BOTH".equalsIgnoreCase(med.getEye())) {
                 continue;
             }
 
@@ -603,16 +756,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
 
             int currentDay = dayOffset + 1;
-            MedPhase activePhase = null;
-            int daysAccum = 0;
-            for (MedPhase p : med.getPhases()) {
-                if (dayOffset >= daysAccum && dayOffset < (daysAccum + p.getDurationDays())) {
-                    activePhase = p;
-                    break;
-                }
-                daysAccum += p.getDurationDays();
-            }
-
+            MedPhase activePhase = med.getActivePhaseForDate(date);
             if (activePhase == null && !med.getPhases().isEmpty()) {
                 activePhase = med.getPhases().get(0);
             }
@@ -633,6 +777,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     item.setCurrentDay(currentDay);
                     item.setTotalDays(med.getTotalDurationDays());
                     item.setPhaseOrder(activePhase.getPhaseOrder());
+                    item.setPhaseDescription(activePhase.getPhaseName());
 
                     checkLoggedStatus(item, date, currentMinute);
                     items.add(item);
@@ -660,7 +805,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             if (cursor.moveToFirst()) {
                 item.setLogId(cursor.getLong(0));
                 item.setStatus(cursor.getString(1));
-                item.setTakenTimestamp(cursor.getLong(2));
+                item.setTakenTimestamp(cursor.getString(2));
             } else {
                 if (currentMinute > (item.getScheduledMinute() + 60)) {
                     item.setStatus(DailyReminderItem.STATUS_MISSED);
@@ -841,6 +986,10 @@ public class AlarmReceiver extends BroadcastReceiver {
         int medPart = (int) ((medId % 100) * 1000);
         int minPart = (minute % 1440) * 10;
         return eyePrefix + medPart + minPart + (doseIndex % 10);
+    }
+
+    public static void rescheduleAllAlarms(Context context) {
+        scheduleAllAlarms(context);
     }
 
     @Override
@@ -1042,7 +1191,7 @@ public class NotificationActionReceiver extends BroadcastReceiver {
 
             DatabaseHelper.getInstance(context).markDoseTaken(medId, today, scheduledMin, doseIndex);
             NotificationManagerCompat.from(context).cancel(notifId);
-            AlarmReceiver.scheduleAllAlarms(context);
+            AlarmReceiver.rescheduleAllAlarms(context);
 
         } else if (ACTION_SILENCE.equals(action)) {
             // Audio already stopped
@@ -1071,7 +1220,7 @@ public class BootReceiver extends BroadcastReceiver {
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || Intent.ACTION_TIME_CHANGED.equals(action)
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
-            AlarmReceiver.scheduleAllAlarms(context);
+            AlarmReceiver.rescheduleAllAlarms(context);
         }
     }
 }
