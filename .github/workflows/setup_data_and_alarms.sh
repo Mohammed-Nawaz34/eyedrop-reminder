@@ -15,8 +15,10 @@ package com.example.eyedropreminder;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 public class DateUtils {
@@ -93,6 +95,10 @@ public class DateUtils {
         return formatMinute(minuteOfDay);
     }
 
+    public static String getFormattedTime(String timeStr) {
+        return timeStr != null ? timeStr : "";
+    }
+
     public static String getDisplayDate(String dateStr) {
         try {
             SimpleDateFormat sdf = new SimpleDateFormat(DATE_FORMAT, Locale.US);
@@ -118,6 +124,18 @@ public class DateUtils {
     public static int getCurrentMinuteOfDay() {
         Calendar cal = Calendar.getInstance();
         return (cal.get(Calendar.HOUR_OF_DAY) * 60) + cal.get(Calendar.MINUTE);
+    }
+
+    public static List<Integer> generateStandardDoseTimes(int dropsPerDay, int startMinute, int intervalMinutes) {
+        List<Integer> list = new ArrayList<>();
+        for (int i = 0; i < dropsPerDay; i++) {
+            list.add(startMinute + (i * intervalMinutes));
+        }
+        return list;
+    }
+
+    public static List<Integer> generateStandardDoseTimes(int dropsPerDay) {
+        return Medication.generateStandardDoseTimes(dropsPerDay);
     }
 }
 EOF
@@ -282,8 +300,7 @@ public class Medication {
     public String getTargetEye() { return targetEye; }
     public void setTargetEye(String targetEye) { this.targetEye = targetEye; }
 
-    // Compatibility aliases
-    public String getEye() { return targetEye; }
+    public String getEye() { return targetEye != null ? targetEye : "LEFT"; }
     public void setEye(String eye) { this.targetEye = eye; }
 
     public boolean isTapering() { return isTapering; }
@@ -349,16 +366,16 @@ public class Medication {
         List<Integer> list = new ArrayList<>();
         switch (dropsPerDay) {
             case 1:
-                list.add(8 * 60); // 08:00 AM
+                list.add(8 * 60);
                 break;
             case 2:
-                list.addAll(Arrays.asList(8 * 60, 20 * 60)); // 08:00 AM, 08:00 PM
+                list.addAll(Arrays.asList(8 * 60, 20 * 60));
                 break;
             case 3:
-                list.addAll(Arrays.asList(8 * 60, 14 * 60, 20 * 60)); // 08:00 AM, 02:00 PM, 08:00 PM
+                list.addAll(Arrays.asList(8 * 60, 14 * 60, 20 * 60));
                 break;
             case 4:
-                list.addAll(Arrays.asList(8 * 60, 12 * 60, 16 * 60, 20 * 60)); // 08:00 AM, 12:00 PM, 04:00 PM, 08:00 PM
+                list.addAll(Arrays.asList(8 * 60, 12 * 60, 16 * 60, 20 * 60));
                 break;
             case 5:
                 list.addAll(Arrays.asList(8 * 60, 11 * 60, 14 * 60, 17 * 60, 20 * 60));
@@ -375,6 +392,10 @@ public class Medication {
         }
         return list;
     }
+
+    public static List<Integer> generateStandardDoseTimes(int dropsPerDay, int startMinute, int intervalMinutes) {
+        return DateUtils.generateStandardDoseTimes(dropsPerDay, startMinute, intervalMinutes);
+    }
 }
 EOF
 
@@ -385,20 +406,24 @@ cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/DailyReminderItem.j
 package com.example.eyedropreminder;
 
 public class DailyReminderItem implements Comparable<DailyReminderItem> {
+    public static final String STATUS_TAKEN = "TAKEN";
+    public static final String STATUS_MISSED = "MISSED";
+    public static final String STATUS_UPCOMING = "UPCOMING";
+
     private long medId;
     private long phaseId;
-    private String medName;
-    private String targetEye;
-    private String dateStr;
+    private String medName = "";
+    private String targetEye = "LEFT";
+    private String dateStr = "";
     private int scheduledMinute;
     private int staggeredMinute;
-    private int doseIndex;
-    private int totalDosesToday;
-    private int dayNumber;
-    private int totalDays;
+    private int doseIndex = 1;
+    private int totalDosesToday = 1;
+    private int dayNumber = 1;
+    private int totalDays = 14;
     private boolean isTaken;
-    private long takenTimestamp;
-    private String phaseDescription;
+    private String takenTimestamp = "";
+    private String phaseDescription = "";
     private int staggerDelayMinutes;
 
     public DailyReminderItem() {}
@@ -409,17 +434,16 @@ public class DailyReminderItem implements Comparable<DailyReminderItem> {
     public long getPhaseId() { return phaseId; }
     public void setPhaseId(long phaseId) { this.phaseId = phaseId; }
 
-    public String getMedName() { return medName; }
+    public String getMedName() { return medName != null ? medName : ""; }
     public void setMedName(String medName) { this.medName = medName; }
 
-    public String getTargetEye() { return targetEye; }
+    public String getTargetEye() { return targetEye != null ? targetEye : "LEFT"; }
     public void setTargetEye(String targetEye) { this.targetEye = targetEye; }
 
-    // Compatibility aliases
-    public String getEye() { return targetEye; }
-    public void setEye(String eye) { this.targetEye = eye; }
+    public String getEye() { return getTargetEye(); }
+    public void setEye(String eye) { setTargetEye(eye); }
 
-    public String getDateStr() { return dateStr; }
+    public String getDateStr() { return dateStr != null ? dateStr : ""; }
     public void setDateStr(String dateStr) { this.dateStr = dateStr; }
 
     public int getScheduledMinute() { return scheduledMinute; }
@@ -443,10 +467,14 @@ public class DailyReminderItem implements Comparable<DailyReminderItem> {
     public boolean isTaken() { return isTaken; }
     public void setTaken(boolean taken) { isTaken = taken; }
 
-    public long getTakenTimestamp() { return takenTimestamp; }
-    public void setTakenTimestamp(long takenTimestamp) { this.takenTimestamp = takenTimestamp; }
+    public String getTakenTimestamp() { return takenTimestamp != null ? takenTimestamp : ""; }
+    public void setTakenTimestamp(String ts) { this.takenTimestamp = ts; }
+    public void setTakenTimestamp(long ts) { this.takenTimestamp = String.valueOf(ts); }
+    public long getTakenTimestampMillis() {
+        try { return Long.parseLong(takenTimestamp); } catch (Exception e) { return 0; }
+    }
 
-    public String getPhaseDescription() { return phaseDescription; }
+    public String getPhaseDescription() { return phaseDescription != null ? phaseDescription : ""; }
     public void setPhaseDescription(String phaseDescription) { this.phaseDescription = phaseDescription; }
 
     public int getStaggerDelayMinutes() { return staggerDelayMinutes; }
@@ -465,9 +493,9 @@ public class DailyReminderItem implements Comparable<DailyReminderItem> {
     }
 
     public String getStatus(int currentMinute) {
-        if (isTaken) return "TAKEN";
-        if (currentMinute > staggeredMinute + 45) return "MISSED";
-        return "UPCOMING";
+        if (isTaken) return STATUS_TAKEN;
+        if (currentMinute > staggeredMinute + 45) return STATUS_MISSED;
+        return STATUS_UPCOMING;
     }
 
     public String getStatus() {
@@ -797,11 +825,27 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         markDoseTaken(medId, dateStr, doseIndex, scheduledMinute, System.currentTimeMillis());
     }
 
+    public void markDoseTaken(long medId, String eye, String dateStr, int scheduledMinute, int doseIndex, String timestampStr) {
+        long ts = System.currentTimeMillis();
+        try {
+            ts = Long.parseLong(timestampStr);
+        } catch (Exception ignored) {}
+        markDoseTaken(medId, dateStr, doseIndex, scheduledMinute, ts);
+    }
+
+    public void markDoseTaken(long medId, String eye, String dateStr, int scheduledMinute, int doseIndex) {
+        markDoseTaken(medId, dateStr, doseIndex, scheduledMinute, System.currentTimeMillis());
+    }
+
     public void unmarkDoseTaken(long medId, String dateStr, int doseIndex, int scheduledMinute) {
         SQLiteDatabase db = getWritableDatabase();
         db.delete(TABLE_DAILY_LOGS,
                 COL_LOG_MED_ID + "=? AND " + COL_LOG_DATE + "=? AND " + COL_LOG_DOSE_INDEX + "=? AND " + COL_LOG_SCHEDULED_MINUTE + "=?",
                 new String[]{String.valueOf(medId), dateStr, String.valueOf(doseIndex), String.valueOf(scheduledMinute)});
+    }
+
+    public void unmarkDoseTaken(long medId, String eye, String dateStr, int scheduledMinute, int doseIndex) {
+        unmarkDoseTaken(medId, dateStr, doseIndex, scheduledMinute);
     }
 
     public boolean isDoseTaken(long medId, String dateStr, int doseIndex, int scheduledMinute) {
@@ -875,7 +919,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
         }
 
-        // Apply same-eye anti-washout staggering
         Map<String, Map<Integer, Integer>> eyeMinuteCounts = new HashMap<>();
         for (DailyReminderItem item : items) {
             String eye = item.getTargetEye();
@@ -897,7 +940,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return items;
     }
 
-    // Compatibility aliases
     public List<DailyReminderItem> getDailyScheduleForEye(String eye, String dateStr) {
         return getTodayTimelineItems(eye);
     }
@@ -1125,7 +1167,7 @@ public class AlarmReceiver extends BroadcastReceiver {
     public static final String EXTRA_MED_ID = "med_id";
     public static final String EXTRA_MED_NAME = "med_name";
     public static final String EXTRA_TARGET_EYE = "target_eye";
-    public static final String EXTRA_EYE = "target_eye"; // Compatibility alias
+    public static final String EXTRA_EYE = "target_eye";
     public static final String EXTRA_DOSE_INDEX = "dose_index";
     public static final String EXTRA_TOTAL_DOSES = "total_doses";
     public static final String EXTRA_SCHEDULED_MINUTE = "scheduled_minute";
@@ -1391,15 +1433,15 @@ echo "========================================================"
 exit 0
 ```
 
-4. Click **Commit changes...** and commit directly to `main`.
+4. Click **Commit changes...** and commit to `main`.
 
 ---
 
 ### Step 2: Update `.github/workflows/setup_ui_main.sh`
 
-1. Open `.github/workflows/setup_ui_main.sh` on GitHub.
+1. Open `.github/workflows/setup_ui_main.sh` in GitHub.
 2. Click the **Pencil icon** (Edit this file).
-3. Select everything (`Ctrl + A`) and replace the contents with:
+3. Select everything (`Ctrl + A`) and replace it with:
 
 ```bash
 #!/usr/bin/env bash
@@ -1635,6 +1677,7 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -1661,7 +1704,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String COLOR_RIGHT_EYE = "#2E7D32";
 
     private DatabaseHelper db;
-    private DatabaseHelper dbHelper; // Compatibility alias
+    private DatabaseHelper dbHelper;
     private String currentEyeFilter = "ALL";
 
     private LinearLayout rootLayout;
@@ -2511,4 +2554,3 @@ echo "========================================================"
 echo " Part 3 Setup Complete! UI & MainActivity Created.     "
 echo "========================================================"
 exit 0
-```
