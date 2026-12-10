@@ -111,10 +111,10 @@ dependencies {
 }
 EOF
 
-# 4. AndroidManifest.xml with all exact alarm and notification permissions
+# 4. AndroidManifest.xml
 cat << 'EOF' > app/src/main/AndroidManifest.xml
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="[http://schemas.android.com/apk/res/android](http://schemas.android.com/apk/res/android)">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -194,7 +194,7 @@ EOF
 
 # 6. Fallback launcher icon
 cat << 'EOF' > app/src/main/res/drawable/ic_launcher_foreground.xml
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<vector xmlns:android="[http://schemas.android.com/apk/res/android](http://schemas.android.com/apk/res/android)"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
@@ -218,4 +218,3 @@ cp app/src/main/res/drawable/ic_launcher_foreground.xml app/src/main/res/mipmap-
 cp app/src/main/res/drawable/ic_launcher_foreground.xml app/src/main/res/mipmap-xxxhdpi/ic_launcher.xml
 
 echo "Project configuration files created successfully."
-EOF
