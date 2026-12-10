@@ -21,7 +21,6 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: gradle
 
       - name: Generate Persistent Release Keystore
         run: |
@@ -38,6 +37,20 @@ jobs:
               -dname "CN=EyeDropReminder, OU=Healthcare, O=RecoveryApps, L=NewYork, ST=NY, C=US"
           fi
 
+      - name: Ensure Gradle 8.2 Wrapper Exists (Isolated)
+        run: |
+          if [ ! -f "./gradlew" ]; then
+            echo "Generating Gradle 8.2 wrapper in isolated directory..."
+            mkdir -p /tmp/gradle-wrap
+            (cd /tmp/gradle-wrap && gradle wrapper --gradle-version 8.2 --no-daemon)
+            cp /tmp/gradle-wrap/gradlew ./
+            cp /tmp/gradle-wrap/gradlew.bat ./
+            mkdir -p gradle/wrapper
+            cp -r /tmp/gradle-wrap/gradle/wrapper/* gradle/wrapper/
+            rm -rf /tmp/gradle-wrap
+          fi
+          chmod +x gradlew
+
       - name: Run Setup Scripts (Parts 1, 2, and 3)
         run: |
           chmod +x .github/workflows/setup_project.sh
@@ -53,16 +66,8 @@ jobs:
           echo "Running Part 3: UI Layouts & MainActivity..."
           bash .github/workflows/setup_ui_main.sh
 
-      - name: Ensure Gradle Wrapper Exists
-        run: |
-          if [ ! -f "./gradlew" ]; then
-            echo "gradlew not found. Generating Gradle 8.2 wrapper..."
-            gradle wrapper --gradle-version 8.2
-          fi
-          chmod +x gradlew
-
       - name: Build Signed Release APK
-        run: ./gradlew assembleRelease --stacktrace
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4

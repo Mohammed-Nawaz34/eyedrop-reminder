@@ -11,7 +11,7 @@ mkdir -p app/src/main/res/mipmap-xhdpi
 mkdir -p app/src/main/res/mipmap-xxhdpi
 mkdir -p app/src/main/res/mipmap-xxxhdpi
 
-# 1. Root settings.gradle
+# 1. Root settings.gradle (Single source of truth for repositories)
 cat <<'EOF' > settings.gradle
 pluginManagement {
     repositories {
@@ -21,7 +21,7 @@ pluginManagement {
     }
 }
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         google()
         mavenCentral()
@@ -42,12 +42,6 @@ buildscript {
         classpath 'com.android.tools.build:gradle:8.2.2'
     }
 }
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
 EOF
 
 # 3. app/build.gradle (Configured with Production Release Signing)
@@ -66,8 +60,6 @@ android {
         targetSdk 34
         versionCode 3
         versionName "1.0.3"
-
-        testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -101,7 +93,7 @@ android {
 }
 
 dependencies {
-    // Pure framework APIs only - keeps APK ultra-lightweight and clean
+    // Pure Android framework APIs only
 }
 EOF
 
@@ -196,5 +188,5 @@ EOF
 chmod +x .github/workflows/setup_project.sh
 
 echo "========================================================"
-echo " Part 1 Setup Complete! Release Signing Configured."
+echo " Part 1 Setup Complete! Gradle & Manifest Synchronized."
 echo "========================================================"
