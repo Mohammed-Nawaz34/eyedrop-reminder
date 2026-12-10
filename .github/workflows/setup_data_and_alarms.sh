@@ -375,6 +375,7 @@ EOF
 cat << 'EOF' > app/src/main/java/com/example/eyedropreminder/DatabaseHelper.java
 package com.example.eyedropreminder;
 
+
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
