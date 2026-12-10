@@ -2,13 +2,229 @@
 set -e
 
 echo "========================================================"
+echo " Setting up Eye Drop Reminder - Part 1: Project & Config"
+echo "========================================================"
+
+mkdir -p app/src/main/res/values
+mkdir -p app/src/main/res/drawable
+mkdir -p app/src/main/res/mipmap-hdpi
+mkdir -p app/src/main/res/mipmap-mdpi
+mkdir -p app/src/main/res/mipmap-xhdpi
+mkdir -p app/src/main/res/mipmap-xxhdpi
+mkdir -p app/src/main/res/mipmap-xxxhdpi
+
+# 1. settings.gradle
+cat << 'EOF' > settings.gradle
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "EyeDropReminder"
+include ':app'
+EOF
+
+# 2. root build.gradle
+cat << 'EOF' > build.gradle
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.2.2'
+    }
+}
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}
+EOF
+
+# 3. app/build.gradle
+cat << 'EOF' > app/build.gradle
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.eyedropreminder'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.example.eyedropreminder"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file("release.keystore")
+            storePassword "EyeDropSafeKey2025"
+            keyAlias "eyedropkey"
+            keyPassword "EyeDropSafeKey2025"
+            v1SigningEnabled true
+            v2SigningEnabled true
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.cardview:cardview:1.0.0'
+    implementation 'androidx.core:core:1.12.0'
+}
+EOF
+
+# 4. AndroidManifest.xml
+cat << 'EOF' > app/src/main/AndroidManifest.xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.eyedropreminder">
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Eye Drop Recovery"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.EyeDropReminder">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".AlarmSoundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name=".AlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".NotificationActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.example.eyedropreminder.ACTION_MARK_TAKEN" />
+                <action android:name="com.example.eyedropreminder.ACTION_SILENCE" />
+                <action android:name="com.example.eyedropreminder.ACTION_DISMISS" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+    </application>
+</manifest>
+EOF
+
+# 5. styles.xml & colors.xml
+cat << 'EOF' > app/src/main/res/values/styles.xml
+<resources>
+    <style name="Theme.EyeDropReminder" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#1565C0</item>
+        <item name="colorPrimaryVariant">#0D47A1</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#D81B60</item>
+        <item name="colorSecondaryVariant">#AD1457</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+    </style>
+</resources>
+EOF
+
+cat << 'EOF' > app/src/main/res/values/colors.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#1565C0</color>
+    <color name="pink_left">#D81B60</color>
+    <color name="green_right">#2E7D32</color>
+    <color name="white">#FFFFFF</color>
+</resources>
+EOF
+
+echo "========================================================"
+echo " Part 1 Setup Complete! Gradle & Manifest Synchronized. "
+echo "========================================================"
+```
+
+---
+
+### Step 2: Update `.github/workflows/setup_data_and_alarms.sh`
+
+Open `.github/workflows/setup_data_and_alarms.sh` on GitHub, click the ✏️ pencil icon, **select all and delete**, then paste this exact script:
+
+```bash
+#!/usr/bin/env bash
+set -e
+
+echo "========================================================"
 echo " Setting up Eye Drop Reminder - Part 2: Data & Alarms   "
 echo "========================================================"
 
 PACKAGE_DIR="app/src/main/java/com/example/eyedropreminder"
 mkdir -p "$PACKAGE_DIR"
 
-# Ensure androidx.core is present in app/build.gradle
 if [ -f app/build.gradle ] && ! grep -q "androidx.core:core" app/build.gradle; then
     sed -i "/dependencies {/a \    implementation 'androidx.core:core:1.12.0'" app/build.gradle
 fi
@@ -838,16 +1054,18 @@ public class AlarmSoundService extends Service {
     }
 
     public static void startRinging(Context context, long medId, String medName, String eye, int doseMinute) {
-        Intent intent = new Intent(context, AlarmSoundService.class);
-        intent.putExtra("med_id", medId);
-        intent.putExtra("med_name", medName);
-        intent.putExtra("eye", eye);
-        intent.putExtra("dose_minute", doseMinute);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(intent);
-        } else {
-            context.startService(intent);
-        }
+        try {
+            Intent intent = new Intent(context, AlarmSoundService.class);
+            intent.putExtra("med_id", medId);
+            intent.putExtra("med_name", medName);
+            intent.putExtra("eye", eye);
+            intent.putExtra("dose_minute", doseMinute);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent);
+            } else {
+                context.startService(intent);
+            }
+        } catch (Exception ignored) {}
     }
 
     public static void stopRinging(Context context) {
@@ -930,7 +1148,7 @@ public class AlarmSoundService extends Service {
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("Eye Drop Reminder Active")
-                .setContentText("Dose reminder is currently alerting...")
+                .setContentText("Dose reminder is alerting...")
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setOngoing(true)
@@ -1035,8 +1253,13 @@ public class AlarmReceiver extends BroadcastReceiver {
         int eyePrefix = "LEFT".equalsIgnoreCase(eye) ? 100000 : 200000;
         int notifId = eyePrefix + (int)(medId % 100 * 1000) + (scheduledMinute % 1440 * 10) + (doseIndex % 10);
 
-        AlarmSoundService.startRinging(context, medId, medName, eye, scheduledMinute);
+        // 1. Show notification first to guarantee visibility
         showNotification(context, notifId, medId, medName, eye, scheduledMinute, doseIndex, totalDoses, dayNumber, totalDays, delayMinutes);
+
+        // 2. Start sound & vibration foreground service
+        AlarmSoundService.startRinging(context, medId, medName, eye, scheduledMinute);
+
+        // 3. Reschedule following doses
         scheduleAllAlarms(context);
     }
 
@@ -1097,6 +1320,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                 .setColorized(true)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setFullScreenIntent(openAppPi, true)
                 .setContentIntent(openAppPi)
                 .setDeleteIntent(dismissPi)
                 .setAutoCancel(true)
@@ -1119,6 +1343,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             channel.setLightColor(Color.MAGENTA);
             channel.enableVibration(true);
             channel.setVibrationPattern(new long[]{0, 600, 300, 600, 1000});
+            channel.setBypassDnd(true);
             NotificationManager nm = context.getSystemService(NotificationManager.class);
             if (nm != null) {
                 nm.createNotificationChannel(channel);
@@ -1168,7 +1393,14 @@ public class AlarmReceiver extends BroadcastReceiver {
             PendingIntent pi = PendingIntent.getBroadcast(context, requestCode, intent,
                     PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Intent showIntent = new Intent(context, MainActivity.class);
+            PendingIntent showPi = PendingIntent.getActivity(context, requestCode, showIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
+
+            // Use setAlarmClock to wake up phone in deep sleep / Doze mode reliably
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                am.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showPi), pi);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
             } else {
                 am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi);
@@ -1239,12 +1471,7 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null) return;
-        String action = intent.getAction();
-        if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
-            Intent.ACTION_TIME_CHANGED.equals(action) ||
-            Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
-            AlarmReceiver.scheduleAllAlarms(context);
-        }
+        AlarmReceiver.scheduleAllAlarms(context);
     }
 }
 EOF
@@ -1254,13 +1481,11 @@ echo " Part 2 Setup Complete! Start & End Date logic active.  "
 echo "========================================================"
 ```
 
-4. Click **Commit changes...** at the top right and commit to main.
-
 ---
 
-### Step 2: Verify `.github/workflows/setup_ui_main.sh`
+### Step 3: Update `.github/workflows/setup_ui_main.sh`
 
-Double check that `.github/workflows/setup_ui_main.sh` contains the updated UI script. If not, open it, click ✏️, replace its contents with the block below, and commit:
+Open `.github/workflows/setup_ui_main.sh` on GitHub, click the ✏️ pencil icon, **select all and delete**, then paste this exact script:
 
 ```bash
 #!/usr/bin/env bash
@@ -1535,11 +1760,13 @@ EOF
 cat << 'EOF' > "$PACKAGE_DIR/MainActivity.java"
 package com.example.eyedropreminder;
 
+import android.Manifest;
 import android.app.DatePickerDialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -1560,6 +1787,8 @@ import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
@@ -1654,10 +1883,19 @@ public class MainActivity extends AppCompatActivity {
 
         fabAddMedication.setOnClickListener(v -> showAddEditMedicationDialog(null));
 
+        requestPermissionsIfNeeded();
         handleIntent(getIntent());
         updateFilterButtons();
         refreshAllViews();
         AlarmReceiver.scheduleAllAlarms(this);
+    }
+
+    private void requestPermissionsIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+            }
+        }
     }
 
     @Override
