@@ -18,6 +18,7 @@ cat << 'EOF' > settings.gradle
 pluginManagement {
     repositories {
         google()
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -26,6 +27,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         google()
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
         mavenCentral()
     }
 }
@@ -38,6 +40,7 @@ cat << 'EOF' > build.gradle
 buildscript {
     repositories {
         google()
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
         mavenCentral()
     }
     dependencies {
@@ -47,6 +50,7 @@ buildscript {
 allprojects {
     repositories {
         google()
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
         mavenCentral()
     }
 }
